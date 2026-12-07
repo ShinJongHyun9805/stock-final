@@ -1,0 +1,179 @@
+import type { ChartTimeframe } from "../timeframe";
+
+export interface AnalysisBar {
+  time: number;
+  high: number;
+  low: number;
+  close: number;
+}
+
+export type Sample = number | null;
+
+export const SHORT_STOCHASTIC_PERIODS = { kLength: 5, kSmoothing: 3, dLength: 3 };
+
+export const RSI_PIVOT_SETTINGS = {
+  rsiPeriod: 14,
+  lookback: 120,
+  left: 3,
+  right: 3,
+  minGap: 5,
+  touchTolerance: 1,
+  approachDistance: 3,
+  breakoutDistance: 1,
+  breakoutConfirmationBars: 0,
+  pairingTolerance: 3,
+  minRsiDrop: 2,
+  minPriceRise: 0.005,
+  minRsiRise: 2,
+  minPriceDrop: 0.005,
+  divergenceValidBars: null as number | null,
+  invalidateDivergenceOnLowerLow: true,
+  weights: { touches: 4, error: 1, duration: 1, recency: 2 },
+};
+
+export type RsiPivotSettings = typeof RSI_PIVOT_SETTINGS;
+
+export interface Point {
+  index: number;
+  time: number;
+  value: number;
+}
+
+export interface Pivot extends Point {
+  kind: "high" | "low";
+  confirmedAt: { index: number; time: number } | null;
+}
+
+export interface PivotSet {
+  confirmed: Pivot[];
+  candidates: Pivot[];
+}
+
+export type TrendState =
+  | "NO_VALID_TRENDLINE"
+  | "TWO_TOUCH"
+  | "APPROACHING_THIRD_TOUCH"
+  | "THIRD_TOUCH_CONTACT"
+  | "THIRD_TOUCH_CONFIRMED"
+  | "THIRD_TOUCH_REJECTED"
+  | "BREAKOUT_CANDIDATE"
+  | "BREAKOUT_CONFIRMED"
+  | "INVALIDATED";
+
+export interface TouchEvent {
+  index: number;
+  time: number;
+  lastIndex: number;
+  distance: number;
+  pivot: Pivot | null;
+}
+
+export interface Trendline {
+  start: Pivot;
+  end: Pivot;
+  slope: number;
+  intercept: number;
+  formedAt: { index: number; time: number };
+  touches: TouchEvent[];
+  score: number;
+  state: Exclude<TrendState, "NO_VALID_TRENDLINE">;
+  endedAt: Point | null;
+  breakoutAt: Point | null;
+  reasons: string[];
+}
+
+export interface SupportFollowUp {
+  line: Trendline;
+  state: "TOUCH" | "REBOUNDED" | "BROKEN" | "RECOVERED";
+  event: Point;
+  finalized: boolean;
+}
+
+export interface BreakoutFollowUp {
+  state: "WAITING" | "HOLDING" | "FAILED" | "ENDED";
+  confirmedAt: Point;
+  event: Pick<Point, "index" | "time">;
+  through: Pick<Point, "index" | "time">;
+  confirmationClose: number;
+  pricePeak: (Point & { finalized: boolean }) | null;
+}
+
+export interface BreakoutStochastic {
+  time: number;
+  previous: number;
+  value: number;
+  finalized: boolean;
+}
+
+export interface PivotPair {
+  rsi: Pivot;
+  price: Pivot;
+}
+
+export interface DivergenceSignal {
+  first: PivotPair;
+  second: PivotPair;
+  confirmedAt: { index: number; time: number } | null;
+}
+
+export interface Divergence extends DivergenceSignal {
+  rsiRise: number;
+  priceDrop: number;
+}
+
+export interface ConfirmedDivergence extends DivergenceSignal {
+  confirmedAt: Point;
+}
+
+export interface BearishPattern {
+  highs: PivotPair[];
+  firstLow: Pivot | null;
+  support: Trendline | null;
+  supportEnd: Point | null;
+}
+
+export interface BreakdownFollowUp {
+  state: "WAITING" | "HOLDING" | "RECOVERED" | "ENDED";
+  line: Trendline;
+  confirmedAt: Point;
+  event: Pick<Point, "index" | "time">;
+  confirmationClose: number;
+  priceLow: (Point & { finalized: boolean }) | null;
+}
+
+export interface RsiPivotAnalysis {
+  symbol: string;
+  timeframe: ChartTimeframe;
+  asOf: number | null;
+  barTime: number | null;
+  barFinalized: boolean;
+  rsiPeriod: number;
+  currentRsi: Sample;
+  resistanceValue: Sample;
+  distance: Sample;
+  resistance: Trendline | null;
+  support: Trendline | null;
+  supportFollowUp: SupportFollowUp | null;
+  breakoutFollowUp: BreakoutFollowUp | null;
+  breakoutStochastic: BreakoutStochastic | null;
+  archivedResistance: Trendline[];
+  signalLine: Trendline | null;
+  state: TrendState;
+  reasons: string[];
+  rsiPivots: PivotSet;
+  pricePivots: PivotSet;
+  divergenceHistory: ConfirmedDivergence[];
+  bearishPatterns: BearishPattern[];
+  bearishDivergence: {
+    confirmed: DivergenceSignal | null;
+    candidate: DivergenceSignal | null;
+    invalidatedAt: Point | null;
+    supportBreakAt: Point | null;
+  };
+  breakdownFollowUp: BreakdownFollowUp | null;
+  divergence: {
+    bullish: boolean;
+    confirmed: Divergence | null;
+    candidate: Divergence | null;
+  };
+}

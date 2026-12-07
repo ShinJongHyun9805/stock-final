@@ -1,0 +1,122 @@
+spring:
+  application:
+    name: ${APP_NAME:stock}
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+
+server:
+  port: ${SERVER_PORT:8080}
+
+stock:
+  http:
+    connect-timeout: ${STOCK_HTTP_CONNECT_TIMEOUT:3s}
+    read-timeout: ${STOCK_HTTP_READ_TIMEOUT:5s}
+  collect:
+    etf-price:
+      concurrency: ${STOCK_COLLECT_ETF_PRICE_CONCURRENCY:1}
+      candle-count: ${STOCK_COLLECT_ETF_PRICE_CANDLE_COUNT:10}
+      request-interval: ${STOCK_COLLECT_ETF_PRICE_REQUEST_INTERVAL:3s}
+      item-retry-count: ${STOCK_COLLECT_ETF_PRICE_ITEM_RETRY_COUNT:2}
+      retry-backoff: ${STOCK_COLLECT_ETF_PRICE_RETRY_BACKOFF:10s}
+  etf-price:
+    market-close-delay: ${ETF_PRICE_MARKET_CLOSE_DELAY:5m}
+  toss-invest:
+    base-url: ${TOSSINVEST_BASE_URL:https://openapi.tossinvest.com}
+    websocket-url: ${TOSSINVEST_WEBSOCKET_URL:wss://openapi-ws.tossinvest.com/ws/v1}
+    realtime-enabled: ${TOSSINVEST_REALTIME_ENABLED:true}
+    wts-base-url: ${TOSSINVEST_WTS_BASE_URL:https://wts-info-api.tossinvest.com}
+    client-id: ${TOSSINVEST_CLIENT_ID:}
+    client-secret: ${TOSSINVEST_CLIENT_SECRET:}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+    import: "optional:file:./.env[.properties]"
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://127.0.0.1:5433/stock}
+    username: ${DB_USERNAME:stock}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+    open-in-view: false
+
+logging:
+  level:
+    org.hibernate.SQL: debug
+    org.hibernate.orm.jdbc.bind: trace
+
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
+    open-in-view: false
+
+logging:
+  level:
+    org.hibernate.SQL: debug
+    org.hibernate.orm.jdbc.bind: off
+
+---
+spring:
+  config:
+    activate:
+      on-profile: stage
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: false
+    open-in-view: false
+
+logging:
+  level:
+    org.hibernate.SQL: info
+    org.hibernate.orm.jdbc.bind: off
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prd
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: false
+    open-in-view: false
+
+logging:
+  level:
+    org.hibernate.SQL: warn
+    org.hibernate.orm.jdbc.bind: off

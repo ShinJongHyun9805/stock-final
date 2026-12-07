@@ -1,0 +1,1617 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pivot 기반 기술적 분석 엔진 v2 설계서</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #14233a;
+  --muted: #4f6077;
+  --paper: #edf1f6;
+  --line: #dce4ee;
+  --navy: #101e33;
+  --accent: #006c64;
+  --plus: #08766b;
+  --minus: #aa453a;
+  --adx: #85530f;
+  --rsi: #5148a0;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 15px/1.65 system-ui, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+a { color: var(--accent); text-underline-offset: .2em; }
+:focus-visible { outline: 3px solid #2188b0; outline-offset: 3px; }
+.wrap { width: min(1180px, calc(100% - 44px)); margin-inline: auto; }
+.masthead { background: var(--navy); color: #f1f7ff; }
+.masthead .wrap { min-height: 57px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brand, .download { color: inherit; text-decoration: none; }
+.brand { font-size: .9rem; font-weight: 760; }
+.brand:hover, .download:hover { text-decoration: underline; }
+.download { color: #d9e7f9; font-size: .79rem; white-space: nowrap; }
+main { padding-block: 18px 32px; }
+.page-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-bottom: 14px; }
+.page-nav > nav { margin: 0 0 0 auto; }
+.page-nav a, .page-turn a {
+  text-decoration: none;
+  color: var(--ink);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: .85rem;
+  font-weight: 650;
+  padding: 6px 11px;
+  white-space: nowrap;
+}
+.page-nav a[aria-current="page"], .page-turn .next { background: var(--navy); color: white; border-color: var(--navy); }
+.page-nav a:hover, .page-turn a:hover { text-decoration: underline; }
+select {
+  font: inherit;
+  color: var(--ink);
+  background: white;
+  border: 1px solid #aebcd0;
+  border-radius: 8px;
+  padding: 5px 9px;
+  min-width: 0;
+  max-width: 100%;
+}
+#chapters { width: min(260px, 100%); font-size: .85rem; }
+h1, h2, h3 { line-height: 1.24; margin: 0 0 12px; }
+h1, h2 { letter-spacing: -.045em; }
+p { margin: 0 0 12px; }
+.hero {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 18px;
+  border-radius: 16px;
+  margin-bottom: 14px;
+  padding: 22px clamp(16px, 3.2vw, 36px);
+  color: #f4f9ff;
+  background: linear-gradient(112deg, #12213b 12%, #1c3652 70%, #13514f);
+}
+.hero h1 { margin: 0; font-size: clamp(1.55rem, 4.5vw, 2.75rem); }
+.hero p { margin: 5px 0 0; color: #d7e5f5; font-size: .91rem; }
+.hero a { flex-shrink: 0; color: #ddfff5; font-size: .86rem; font-weight: 700; }
+.chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.chart-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: white;
+  box-shadow: 0 6px 24px #233c5a0a;
+}
+.chart-title { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 10px; margin-bottom: 7px; }
+.chart-title h2 { margin: 0; font-size: 1.18rem; }
+.chart-title a { font-size: .75rem; white-space: nowrap; }
+.rsi-example { margin-inline: auto; max-width: 1000px; }
+.rsi-example .chart-card { gap: 7px; }
+.rsi-example .chart-title { margin-bottom: 0; }
+.rsi-example .chart { height: clamp(120px, 23dvh, 205px); }
+.rsi-example .chart-controls { margin: 0; }
+.rsi-label { margin: 0; font-size: .85rem; }
+.rsi-pivot { color: var(--rsi); }
+.stochastic-example { max-width: 1000px; margin-inline: auto; }
+.stochastic-example .chart-controls { margin-bottom: 1px; }
+.stochastic-example .chart { height: clamp(98px, 14dvh, 150px); }
+.stochastic-example .chart-key { margin-bottom: 3px; }
+.stochastic-example figure { margin: 0; }
+.stochastic-example figure + figure { margin-top: 10px; }
+.stochastic-example .rsi-label { margin-bottom: 4px; }
+.stochastic-example figcaption { margin-top: 4px; }
+.atr-example { max-width: 1000px; margin-inline: auto; }
+.atr-example .chart-controls { min-width: 0; gap: 7px; }
+.atr-example legend { padding: 0; margin-bottom: 5px; font-weight: 700; }
+.atr-example .chart-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #f9fbfd;
+}
+.atr-example .chart-controls label:has(:checked) { background: #edf6f6; border-color: #5c9691; }
+.atr-example input { margin: 0; accent-color: var(--accent); }
+.atr-example .metrics { gap: 4px 17px; }
+.atr-example .chart { height: clamp(175px, 38dvh, 345px); }
+.atr-example .chart-key { margin: 8px 0 3px; }
+.simulation { max-width: 1100px; margin-inline: auto; }
+.simulation .chart { height: clamp(165px, 24dvh, 245px); }
+.simulation .chart-controls { flex-wrap: wrap; margin-bottom: 6px; }
+.simulation .chart-controls select { flex: 0 1 auto; }
+.simulation input[type="range"] { flex: 1; min-width: 110px; accent-color: var(--accent); }
+.simulation output { font-variant-numeric: tabular-nums; min-width: 39px; }
+.simulation .chart-key { margin: 5px 0; }
+.simulation .chart-card { gap: 4px; }
+.simulation .simulation-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 9px; }
+.simulation-nav button { font: inherit; font-size: .75rem; color: var(--ink); background: #f3f7fa; border: 1px solid #bfcddd; border-radius: 7px; padding: 3px 8px; cursor: pointer; }
+.simulation-nav button[aria-pressed="true"] { background: var(--navy); color: white; }
+.simulation-details { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.simulation-details div { background: #f1f5fa; border-radius: 7px; padding: 6px 8px; }
+.simulation-details dt { font-size: .72rem; color: var(--muted); font-weight: 700; }
+.simulation-details dd { margin: 1px 0 0; font-size: .77rem; font-weight: 650; }
+.entry-checklist { padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: #fbfcfe; }
+.entry-checklist-header { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.entry-checklist-header h2 { margin: 0; font-size: .95rem; }
+.entry-checklist-header p { margin: 0; font-size: .75rem; color: var(--muted); }
+.entry-checklist ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin: 0; padding: 0; list-style: none; }
+.entry-checklist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px; min-width: 0; margin: 0; padding: 6px 7px; border: 1px solid #e7edf4; border-radius: 6px; background: white; line-height: 1.3; }
+.entry-checklist strong, .entry-checklist small { display: block; }
+.entry-checklist strong { font-size: .76rem; }
+.entry-checklist small { color: var(--muted); font-size: .70rem; margin-top: 2px; }
+.check-state { padding: 3px 5px; border-radius: 5px; background: #f4ebdd; color: #754709; font-size: .68rem; font-weight: 760; white-space: nowrap; }
+.check-state.is-met { background: #e1f2ec; color: #075d50; }
+.rule-cards { display: grid; gap: 10px; margin: 13px 0; }
+.rule-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 15px; background: #f9fbfd; }
+.rule-card h3 { margin: 0 0 5px; }
+.rule-card ol, .rule-card p { margin-bottom: 0; }
+.chart-controls { display: flex; align-items: center; gap: 6px 12px; min-height: 33px; margin: 0 0 8px; font-size: .79rem; }
+fieldset.chart-controls { border: 0; padding: 0; flex-wrap: wrap; min-width: 0; }
+fieldset.chart-controls label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+.chart-controls > label { font-weight: 650; }
+.chart-controls select { flex: 1; }
+.chart-key, .metrics { display: flex; align-items: center; gap: 5px 12px; flex-wrap: wrap; margin: 0 0 7px; min-height: 25px; font-size: .76rem; }
+.chart-key b, .metrics dd { color: var(--ink); font-variant-numeric: tabular-nums; }
+.metrics div { display: inline-flex; align-items: baseline; gap: 4px; }
+.metrics dt, .metrics dd { margin: 0; font-weight: 750; }
+.plus { color: var(--plus); }
+.minus { color: var(--minus); }
+.adx { color: var(--adx); }
+.chart {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  width: 100%;
+  height: clamp(132px, 33vh, 310px);
+  display: block;
+  background: #f9fbfd;
+}
+figcaption { color: var(--muted); font-size: .76rem; line-height: 1.4; margin-top: 7px; }
+.chapter {
+  max-width: 850px;
+  margin-inline: auto;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: clamp(18px, 4.5vw, 42px);
+}
+.chapter h2 { font-size: clamp(1.55rem, 4.5vw, 2.35rem); margin-bottom: 16px; }
+.chapter h3 { font-size: 1.08rem; margin-top: 23px; }
+.chapter:focus-visible { outline-offset: 1px; }
+.callout, .formula { background: #edf6f6; border-left: 4px solid #268687; border-radius: 4px; padding: 12px 15px; margin: 14px 0; color: #153f45; }
+.formula { background: #f1f4fa; border-color: #7c97c5; color: var(--ink); }
+code { font: .9em ui-monospace, SFMono-Regular, Consolas, monospace; }
+.formula code { display: block; line-height: 1.75; }
+.formula p { margin-bottom: 0; }
+.table { overflow: auto; margin: 13px 0; }
+table { border-collapse: collapse; width: 100%; min-width: 460px; font-size: .91rem; }
+th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+thead th { background: #edf2f8; }
+tbody th { font-weight: 650; }
+ul, ol { margin: 8px 0 13px; padding-left: 24px; }
+li + li { margin-top: 5px; }
+.muted { color: var(--muted); font-size: .9rem; }
+.page-turn {
+  display: grid;
+  grid-template-columns: minmax(42px, 1fr) auto minmax(42px, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+.page-turn a:first-child { justify-self: start; }
+.page-turn a:last-child { justify-self: end; grid-column: 3; }
+.page-count { font-size: .79rem; color: var(--muted); grid-column: 2; white-space: nowrap; text-align: center; }
+.page-turn a { padding-inline: 8px; }
+.no-js .page-nav { display: none; }
+.no-js .chapter + .chapter { margin-top: 12px; }
+@media (max-width: 650px) {
+  .wrap { width: calc(100% - 24px); }
+  .masthead .wrap { min-height: 40px; }
+  main { padding-top: 9px; }
+  .page-nav { margin-bottom: 8px; gap: 5px; flex-wrap: wrap; }
+  .page-nav > a { padding-inline: 8px; }
+  #chapters { flex: 1; min-width: 125px; }
+  .hero { padding: 9px 13px; margin-bottom: 8px; border-radius: 11px; }
+  .hero h1 { font-size: 1.3rem; }
+  .hero p { font-size: .77rem; margin-top: 2px; }
+  .hero a { display: none; }
+  .chart-grid { grid-template-columns: 1fr; gap: 7px; }
+  .chart-card { padding: 8px 10px; border-radius: 10px; }
+  .chart-title { margin-bottom: 4px; }
+  .chart-title h2 { font-size: 1rem; }
+  .chart-controls { min-height: 26px; margin-bottom: 4px; }
+  .chart-controls select { padding-block: 3px; }
+  .chart-key, .metrics { min-height: 15px; margin-bottom: 4px; }
+  .chart { height: clamp(94px, 17dvh, 142px); }
+  .simulation-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  figcaption { margin-top: 4px; }
+}
+@media (max-width: 430px) {
+  .entry-checklist ul { grid-template-columns: 1fr; }
+}
+@media print {
+  body { background: white; font-size: 11pt; }
+  .wrap { width: 100%; }
+  .masthead, .page-nav, .page-turn, .hero a, .chart-title a { display: none !important; }
+  .hero { background: white; color: var(--ink); padding: 0; }
+  .hero p { color: var(--ink); }
+  .chart-grid { grid-template-columns: 1fr 1fr; }
+  .chapter[hidden] { display: block !important; }
+  #charts[hidden] { display: none !important; }
+  .chapter { border: 0; padding: 12px 0; }
+  h2, h3 { break-after: avoid; }
+  tr, figure, .formula { break-inside: avoid; }
+}
+</style>
+</head>
+<body class="no-js">
+<header class="masthead">
+  <div class="wrap">
+    <a class="brand" href="#charts">Stock v2 · 기술적 분석 설계서</a>
+    <a class="download" href="stock_v2.html" download="stock_v2.html">HTML 다운로드 ↓</a>
+  </div>
+</header>
+<main class="wrap">
+  <div class="page-nav" role="navigation" aria-label="보기 전환">
+    <a href="#charts" id="charts-link">차트</a>
+    <a href="#rsi-example" id="rsi-example-link">RSI 예시</a>
+    <a href="#stochastic-example" id="stochastic-example-link">스토캐스틱</a>
+    <a href="#atr-example" id="atr-example-link">ATR 예시</a>
+    <a href="#simulation" id="simulation-link">통합 예시</a>
+    <select id="chapters" aria-label="설계서 목차">
+      <option value="" disabled selected>설계서 목차</option>
+      <option value="overview">처리 흐름</option>
+      <option value="pivot">공통 Pivot</option>
+      <option value="rsi">RSI 작도와 다이버전스</option>
+      <option value="fibonacci">피보나치 자동 작도</option>
+      <option value="price-levels">기준 봉과 지지·저항</option>
+      <option value="price-patterns">가격 추세선·채널·패턴</option>
+      <option value="trend">DMI·ADX 판정</option>
+      <option value="strategy">전략과 ATR</option>
+      <option value="implementation">구현과 검증</option>
+    </select>
+    <nav class="page-turn" id="page-turn" aria-label="상단 페이지 이동">
+      <a data-previous href="#charts" aria-label="이전 페이지">← 이전</a>
+      <span class="page-count" data-page-count></span>
+      <a class="next" data-next href="#rsi-example" aria-label="다음 페이지">다음 →</a>
+    </nav>
+  </div>
+  <section id="charts" aria-labelledby="charts-title">
+    <div class="hero">
+      <div>
+        <h1 id="charts-title">Pivot 기반 기술적 분석</h1>
+        <p>피보나치 스윙과 DMI·ADX 추세를 한 화면에서 비교하세요.</p>
+      </div>
+      <a href="#overview">설계서 읽기 →</a>
+    </div>
+    <div class="chart-grid">
+      <figure class="chart-card">
+        <div class="chart-title">
+          <h2>피보나치 자동 작도</h2>
+          <a href="#fibonacci">작도 규칙 →</a>
+        </div>
+        <fieldset class="chart-controls" aria-label="되돌림 표시">
+          <label class="minus"><input id="show-down" type="checkbox" checked>A→B 반등 저항</label>
+          <label class="plus"><input id="show-up" type="checkbox" checked>B→C 조정 지지</label>
+        </fieldset>
+        <p class="chart-key"><span>0.618</span> <span class="minus">저항 <b>104.72</b></span><span class="plus">지지 <b>91.46</b></span></p>
+        <canvas class="chart" id="fib-chart" role="img" aria-label="가상 스윙 A 120, B 80, C 110과 두 방향의 피보나치 되돌림">가상 스윙 A 120, B 80, C 110</canvas>
+        <figcaption>가상 스윙 · A 120 → B 80 → C 110</figcaption>
+      </figure>
+      <figure class="chart-card">
+        <div class="chart-title">
+          <h2>DMI·ADX 추세</h2>
+          <a href="#trend">판정 규칙 →</a>
+        </div>
+        <div class="chart-controls">
+          <label for="scenario">시나리오</label>
+          <select id="scenario">
+            <option value="trend">레인보우로보틱스 · 상승 추세 강화</option>
+            <option value="reversal">삼성전자 · 하락 추세 약화</option>
+            <option value="pullback">가상 · 상승 추세 둔화</option>
+            <option value="falling">가상 · 하락 추세 강화</option>
+          </select>
+        </div>
+        <dl class="metrics">
+          <div class="plus"><dt>+DI</dt><dd id="plus-value">43.27</dd></div>
+          <div class="minus"><dt>−DI</dt><dd id="minus-value">9.81</dd></div>
+          <div class="adx"><dt>ADX</dt><dd id="adx-value">31.56</dd></div>
+        </dl>
+        <canvas class="chart" id="trend-chart" role="img" aria-label="선택한 시나리오의 +DI, −DI, ADX 개념도">시나리오별 지표 수치는 위에 표시됩니다.</canvas>
+        <figcaption><span id="trend-note" aria-live="polite">+DI 우세와 ADX 상승이 함께 나타난 추세추종 맥락이다.</span><br>종목 예시의 마지막 값은 대화의 장중 기록이며, 앞선 값은 가상이다.</figcaption>
+      </figure>
+    </div>
+  </section>
+  <section id="rsi-example" class="rsi-example" aria-labelledby="rsi-example-title">
+    <div class="hero">
+      <div>
+        <h1 id="rsi-example-title">RSI 추세선과 다이버전스</h1>
+        <p>가상 일봉의 종가와 RSI(14)에서 같은 봉의 움직임을 비교하세요.</p>
+      </div>
+      <a href="#rsi">판정 규칙 →</a>
+    </div>
+    <figure class="chart-card">
+      <fieldset class="chart-controls" aria-label="RSI 차트 표시">
+        <label class="rsi-pivot"><input id="show-rsi-pivots" type="checkbox" checked>피벗</label>
+        <label class="minus"><input id="show-rsi-trendline" type="checkbox" checked>추세선</label>
+        <label class="plus"><input id="show-rsi-divergence" type="checkbox" checked>다이버전스</label>
+      </fieldset>
+      <h2 class="rsi-label">가상 종가</h2>
+      <canvas class="chart" id="rsi-price-chart" role="img" aria-label="가상 종가 차트">가상 종가의 저점은 93에서 88로 낮아졌다.</canvas>
+      <h2 class="rsi-label rsi-pivot">RSI(14)</h2>
+      <canvas class="chart" id="rsi-value-chart" role="img" aria-label="RSI(14) 차트">대응하는 RSI 저점은 34.21에서 38.94로 높아졌다.</canvas>
+      <figcaption>
+        <span id="rsi-pivots-note">원은 각 계열에서 확인한 좌우 3봉 피벗이다.<br></span>
+        <span id="rsi-trendline-note">빨간 점선은 RSI 하락 저항선이다. 고점 3회 접촉 후 27번째 봉에서 상향 돌파했다.<br></span>
+        <span id="rsi-divergence-note">초록 선은 정규 상승 다이버전스다. 종가 저점은 93 → 88, RSI 저점은 34.21 → 38.94로 움직였다. 두 번째 저점은 28번째 봉에서 확정됐다.</span>
+      </figcaption>
+    </figure>
+  </section>
+  <section id="stochastic-example" class="stochastic-example" aria-labelledby="stochastic-title">
+    <div class="hero">
+      <div>
+        <h1 id="stochastic-title">3중 스토캐스틱</h1>
+        <p>같은 가상 일봉에서 단기·중기·장기의 교차 시점을 비교하세요.</p>
+      </div>
+      <a href="#strategy">판정 규칙 →</a>
+    </div>
+    <div class="chart-card">
+      <fieldset class="chart-controls" aria-label="스토캐스틱 기간 표시">
+        <label><input id="show-stoch-short" type="checkbox" checked>단기 5-3-3</label>
+        <label><input id="show-stoch-medium" type="checkbox" checked>중기 10-6-6</label>
+        <label><input id="show-stoch-long" type="checkbox" checked>장기 20-12-12</label>
+      </fieldset>
+      <p class="chart-key" id="stochastic-legend">
+        <span class="rsi-pivot">━ Slow %K</span><span class="adx">┄ Slow %D</span>
+        <span class="plus">▲ 골든크로스</span><span class="minus">▼ 데드크로스</span>
+      </p>
+      <figure id="stoch-short">
+        <h2 class="rsi-label">단기 5-3-3</h2>
+        <canvas class="chart" id="stoch-short-chart" role="img" aria-label="단기 스토캐스틱"></canvas>
+        <figcaption id="stoch-short-events"></figcaption>
+      </figure>
+      <figure id="stoch-medium">
+        <h2 class="rsi-label">중기 10-6-6</h2>
+        <canvas class="chart" id="stoch-medium-chart" role="img" aria-label="중기 스토캐스틱"></canvas>
+        <figcaption id="stoch-medium-events"></figcaption>
+      </figure>
+      <figure id="stoch-long">
+        <h2 class="rsi-label">장기 20-12-12</h2>
+        <canvas class="chart" id="stoch-long-chart" role="img" aria-label="장기 스토캐스틱"></canvas>
+        <figcaption id="stoch-long-events"></figcaption>
+      </figure>
+      <p class="muted" id="stochastic-empty" hidden>표시할 기간을 선택하세요.</p>
+    </div>
+  </section>
+  <section id="atr-example" class="atr-example" aria-labelledby="atr-example-title">
+    <div class="hero">
+      <div>
+        <h1 id="atr-example-title">ATR 손절선 예시</h1>
+        <p>피보나치 지지선에서 ATR을 몇 배 뺄지 바꿔 보세요.</p>
+      </div>
+      <a href="#strategy">판정 규칙 →</a>
+    </div>
+    <figure class="chart-card">
+      <fieldset class="chart-controls">
+        <legend>ATR 배수</legend>
+        <label><input type="radio" name="atr-multiplier" value="0.5" checked>0.5배</label>
+        <label><input type="radio" name="atr-multiplier" value="1">1배</label>
+        <label><input type="radio" name="atr-multiplier" value="1.5">1.5배</label>
+      </fieldset>
+      <dl class="metrics">
+        <div class="plus"><dt>0.618 지지선</dt><dd>471,000원</dd></div>
+        <div><dt>가정한 ATR(14)</dt><dd>20,000원</dd></div>
+        <div class="minus"><dt>손절선</dt><dd><output id="atr-stop-price">461,000원</output></dd></div>
+      </dl>
+      <canvas class="chart" id="atr-chart" role="img" aria-label="가상 가격과 피보나치 지지선 및 ATR 손절선">피보나치 지지선은 471,000원, 0.5배 ATR 손절선은 461,000원이다.</canvas>
+      <p class="chart-key"><span>━ 가상 가격</span><span class="plus">┄ 피보나치 지지선</span><span class="minus">━ ATR 손절선</span></p>
+      <figcaption>저점 B 432,800원에서 고점 C 532,800원까지 오른 가상 파동의 0.618 되돌림이 471,000원이다. ATR(14)은 20,000원으로 고정했다.</figcaption>
+    </figure>
+  </section>
+  <section id="simulation" class="simulation" aria-labelledby="simulation-title">
+    <div class="hero">
+      <div>
+        <h1 id="simulation-title">매수 후보와 ATR 손절선</h1>
+        <p>가상 종목의 세 가지 가격 흐름에서 매수 후보와 손절선 갱신을 비교하세요.</p>
+      </div>
+      <a href="#strategy">판정 규칙 →</a>
+    </div>
+    <figure class="chart-card">
+      <div class="chart-controls">
+        <label for="simulation-strategy">시나리오</label>
+        <select id="simulation-strategy">
+          <option value="reversal">바닥 반전</option>
+          <option value="pullback">눌림목</option>
+          <option value="trend" selected>추세추종</option>
+        </select>
+        <label for="simulation-bar">마감봉</label>
+        <input type="range" id="simulation-bar">
+        <output id="simulation-bar-label" for="simulation-bar"></output>
+        <label for="simulation-multiplier">ATR 배수</label>
+        <select id="simulation-multiplier">
+          <option value="0.5">0.5배</option>
+          <option value="1" selected>1배</option>
+          <option value="1.5">1.5배</option>
+        </select>
+      </div>
+      <canvas class="chart" id="simulation-chart" role="img" aria-label="가상 종가·피보나치 레벨·매수 후보·ATR 손절선"></canvas>
+      <p class="chart-key"><span>━ 종가</span><span class="adx">┄ 피보나치·전고점</span><span class="plus">● 매수 후보</span><span class="minus">━ ATR 손절선 · ◆ 갱신</span></p>
+      <div class="simulation-nav" id="simulation-events" aria-label="주요 시점"></div>
+      <section class="entry-checklist" aria-labelledby="entry-checklist-title">
+        <div class="entry-checklist-header">
+          <h2 id="entry-checklist-title">매수 후보 판정 체크리스트</h2>
+          <p id="entry-checklist-summary"></p>
+        </div>
+        <ul id="entry-checklist-items" role="list"></ul>
+      </section>
+      <dl class="simulation-details" aria-live="polite">
+        <div><dt>전략 판정</dt><dd id="sim-signal"></dd></div>
+        <div><dt>피보나치·가격 반응</dt><dd id="sim-fib"></dd></div>
+        <div><dt>ATR(14) · 손절선</dt><dd id="sim-stop"></dd></div>
+        <div><dt>RSI(14) · 피벗 신호</dt><dd id="sim-rsi"></dd></div>
+        <div><dt>3중 스토캐스틱</dt><dd id="sim-stochastic"></dd></div>
+        <div><dt>DMI · ADX(14)</dt><dd id="sim-dmi"></dd></div>
+      </dl>
+      <figcaption id="simulation-note"></figcaption>
+    </figure>
+  </section>
+  <article aria-label="기술적 분석 엔진 설계">
+<section id="overview" class="chapter" tabindex="-1" aria-labelledby="overview-title">
+<h2 id="overview-title">처리 흐름</h2>
+<p>마감된 일봉 OHLCV로 지표를 계산한다. 주가와 RSI에 공통 Pivot 탐지기를 적용해 피보나치·추세선·다이버전스를 만들고, DMI·ADX 상태를 결합해 종목을 <strong>바닥 반전 후보, 눌림목 후보, 추세추종 후보</strong>로 표시한다.</p>
+<p class="callout">마감 OHLCV → 지표·피벗 계산 → 가격·RSI 작도와 반응 기록 → 전략 조건 평가 → 후보와 근거 표시</p>
+<p>섹터·주도주 결과가 있으면 후보군 선정에 사용한다. OHLCV와 섹터 데이터는 공급원에서 가져오고, 지표 계산과 규칙 평가는 서버에서 수행한다. 장중 결과는 잠정 상태로 표시한다.</p>
+<p>강의에서 가져온 캔들·가격 구간·채널·패턴과 SMA·%K 조건은 우선 관찰 근거로 기록한다. 기존 바닥 반전·눌림목·추세추종 조건에 포함할지는 동일한 데이터로 비교 검증한 뒤 결정한다.</p>
+</section>
+
+<section id="pivot" class="chapter" tabindex="-1" aria-labelledby="pivot-title">
+<h2 id="pivot-title">공통 Pivot</h2>
+<p><code>PivotDetector</code>는 좌우 각각 <code>w</code>봉보다 값이 엄격히 높거나 낮은 봉을 찾는다. 주가 고점에는 High, 저점에는 Low를 넣고, RSI 고점·저점에는 RSI 배열을 넣는다. 동률은 건너뛴다.</p>
+<div class="table"><table>
+<thead><tr><th scope="col">분석 범위</th><th scope="col">초기 좌·우 창</th><th scope="col">용도</th></tr></thead>
+<tbody>
+<tr><th scope="row">단기</th><td>각 3봉</td><td>단기 눌림목과 최근 RSI 저항선</td></tr>
+<tr><th scope="row">중기</th><td>각 10봉</td><td>스윙 지지·저항과 중기 RSI 추세선</td></tr>
+<tr><th scope="row">장기</th><td>각 20봉</td><td>주요 스윙과 장기 RSI 추세선</td></tr>
+</tbody>
+</table></div>
+<p>저장할 값은 계열, 고점·저점 유형, 창 크기, 봉 인덱스, 값, 확정 인덱스다. <code>i</code>에 찍힌 피벗은 <code>i + w</code> 봉 마감에 확정한다. 예를 들어 <code>w = 3</code>이면 10번 봉의 피벗은 13번 봉 마감부터 조회할 수 있다. 작도상의 위치는 10번 봉이고, 전략에서 사용할 수 있는 최초 시점은 13번 봉 마감이다.</p>
+<p>RSI (1) 정리본 13~15쪽의 5봉 피벗은 같은 탐지기의 <code>w = 2</code> 설정으로 비교한다. 중앙의 가격 고가·저가 또는 RSI 값을 좌우 두 봉과 비교하고, 오른쪽 두 번째 봉이 마감된 시점부터 사용한다.</p>
+</section>
+
+<section id="rsi" class="chapter" tabindex="-1" aria-labelledby="rsi-title">
+<h2 id="rsi-title">RSI 추세선과 다이버전스</h2>
+<p><a href="#rsi-example">피벗·추세선·다이버전스 예시 차트 →</a></p>
+<p>종가의 변화량을 상승분·하락분으로 나눠 각각 14개 변화량 평균으로 시작하고 와일더 방식으로 평활한다. <code>RSI = 100 − 100 / (1 + 평균 상승분 / 평균 하락분)</code>. 평균 하락분만 0이면 100, 상승분만 0이면 0, 둘 다 0이면 이 설계에서는 50을 사용한다.</p>
+<ol>
+<li>범위별로 확정된 RSI 고점 두 개를 연결해 음의 기울기 저항선 후보 <code>y(t) = m × t + b</code>를 만든다. 확정 저점 두 개로 만드는 상승 지지선에는 양의 기울기를 요구한다.</li>
+<li>두 기준점을 첫 두 접촉으로 세고, 서로 최소 5봉 떨어진 선을 비교한다. 이후 <strong>±2 RSI 포인트 이내</strong>에 온 동종 피벗을 시간순으로 확인하며, 접촉 사이에는 <strong>최소 5봉</strong>을 둔다. 저항선에 접근한 뒤 RSI가 아래쪽으로 물러나거나 지지선에서 위쪽으로 반등하는 반응을 기록한다. 피벗 확정 전에는 접근으로 표시하고, 이미 발생한 돌파 봉은 추가 접촉으로 세지 않는다.</li>
+<li>접촉 횟수 내림차순, 평균 절대 접촉 오차 오름차순, 최근 접촉 우선으로 선정한다. 남은 동률은 기준점 인덱스 순으로 해소한다. 단·중·장기마다 선 ID, 두 기준점, 기울기, 접촉 횟수와 확정 시점을 저장한다.</li>
+<li><code>t−1</code> 마감에 선정된 동일 선을 두 봉에 연장해 <code>RSI[t−1] ≤ y(t−1) + buffer</code>이고 <code>RSI[t] &gt; y(t) + buffer</code>이면 상향 돌파를 기록한다. 초기 여유값은 1 RSI 포인트다. 선 선정 시에는 <code>t−1</code>까지 저항선을 2포인트 넘게 벗어난 이력을 검사하며, 지지선에는 반대 방향을 적용한다.</li>
+</ol>
+<p><strong>돌파 분류.</strong> 직전 마감까지 확인한 접촉이 두 기준점뿐이면 초기 돌파 후보, 세 번째 이상 반응이 확인됐으면 반복 접촉 후 돌파로 기록한다. 기존 바닥 반전 전략은 3회 이상 조건으로 평가하고, 두 접촉 돌파의 전략 반영은 비교 검증 항목으로 둔다. 돌파 당시 선 ID와 접촉 수를 저장하며, 이후 종가 RSI가 그 선 아래로 돌아오면 재이탈을 기록한다. 상승 지지선에서도 지지·하향 이탈·복귀를 구분한다. 가격의 전고점 돌파·지지 여부와 %K 방향은 같은 시점의 별도 근거로 표시한다. 접촉 차수 해석은 RSI (1) 정리본 7~9쪽의 사례를 참고한다.</p>
+<div class="table"><table>
+<thead><tr><th scope="col">독립 신호</th><th scope="col">판정 조건</th></tr></thead>
+<tbody>
+<tr><th scope="row">정규 상승 다이버전스</th><td>주가 저점 하락과 대응 RSI 저점 상승</td></tr>
+<tr><th scope="row">히든 상승 다이버전스</th><td>주가 저점 상승과 대응 RSI 저점 하락</td></tr>
+<tr><th scope="row">정규 하락 다이버전스</th><td>주가 고점 상승과 대응 RSI 고점 하락</td></tr>
+<tr><th scope="row">RSI 저점 상승</th><td>연속 확정 RSI 저점이 높아짐</td></tr>
+<tr><th scope="row">RSI 수렴</th><td>하락 저항선과 상승 지지선이 같은 구간에서 좁아짐</td></tr>
+<tr><th scope="row">RSI 저항선 상향 돌파</th><td>선정된 저항선을 RSI가 상향 교차</td></tr>
+</tbody>
+</table></div>
+<p>가격 피벗과 RSI 피벗은 같은 창의 같은 유형끼리 ±3봉 안에서 1대1 대응한다. 가격 피벗 순서대로 아직 짝이 없는 가장 가까운 RSI 피벗을 택하고, 거리 동률에는 이른 봉을 택한다. 허용하는 오른쪽 끝 RSI 피벗의 확정 시점 <code>가격 피벗 i + 3 + w</code>에 대응을 잠그며, 두 가격 피벗과 두 RSI 피벗이 각각 시간순으로 이어질 때 다이버전스를 평가한다.</p>
+</section>
+
+<section id="fibonacci" class="chapter" tabindex="-1" aria-labelledby="fibonacci-title">
+<h2 id="fibonacci-title">피보나치 자동 작도</h2>
+<p>각 범위의 확정 가격 피벗을 시간순으로 처리한다. 같은 유형이 연속되면 더 극단적인 값을 채택하고 동률에는 먼저 확정된 값을 쓴다. 반대 피벗으로 바뀔 때 초기 필터인 <strong>최소 5봉 간격</strong>과 <strong>이전 기준점 시점 ATR의 2배 이상 변동폭</strong>을 적용한다. 피벗 중요도 평가에는 변동률, 봉 간격, 주요 전고점·전저점 돌파 여부도 기록한다.</p>
+<p>범위별로 최근 확정 하락파동과 상승파동을 각각 작도한다. <strong>고점 A → 저점 B → 고점 C</strong>가 확정되면 A→B 반등 저항과 B→C 조정 지지가 함께 표시되며, C 확정 전에는 A→B 작도가 먼저 표시된다. 스윙 ID와 기준점의 날짜·가격·확정 시점을 보관한다. 새 스윙이 확정되면 다음 평가에서 새 작도를 사용하고 과거 신호는 당시 스윙 ID를 유지한다.</p>
+<div class="formula">
+<code>A→B 반등 저항 = B + (A − B) × r</code>
+<code>B→C 조정 지지 = C − (C − B) × r</code>
+<code>B→C 상승 확장 = B + (C − B) × e</code>
+<p>되돌림 r = 0.236, 0.382, 0.500, 0.618, 0.786 · 확장 e = 1.272, 1.618</p>
+</div>
+<p class="muted">개념도에서 A 120, B 80, C 110일 때 0.618 레벨은 A→B 저항 104.72, B→C 지지 91.46이다.</p>
+<h3>가격 반응 이벤트</h3>
+<p>초기 허용폭 <code>ε = 0.25 × 전일 ATR</code>로 계산한다. 봉의 고가·저가 범위가 레벨 ±ε와 겹치면 접근이다. 접근 당일 또는 이후 3봉 안에 종가가 <code>레벨 + ε</code> 위에서 마감하면 지지 확인으로 기록한다. 그 사이 종가가 <code>레벨 − ε</code> 아래로 내려가면 접근 상태를 취소한다.</p>
+<p>전일 종가가 <code>레벨 + ε</code> 이하이고 당일 종가가 그 위면 저항 돌파다. 이후 새 봉에서 같은 레벨에 재접근해 지지가 확인되면 지지 전환을 기록한다. 교차에는 같은 레벨 ID와 당일 계산한 동일 허용폭을 두 종가에 적용한다.</p>
+</section>
+
+<section id="price-levels" class="chapter" tabindex="-1" aria-labelledby="price-levels-title">
+<h2 id="price-levels-title">기준 봉과 지지·저항</h2>
+<div class="table"><table>
+<thead><tr><th scope="col">확인할 흐름</th><th scope="col">기준</th><th scope="col">확인 예시</th></tr></thead>
+<tbody>
+<tr><th scope="row">상승 파동의 출발</th><td>확정 가격 피벗의 저가</td><td>레인보우로보틱스 11월 6일 저가 291,500원은 상승 파동의 시작점이다. 피벗은 오른쪽 봉이 마감된 뒤 확정한다.</td></tr>
+<tr><th scope="row">추세 전환 신호</th><td>RSI 추세선 돌파와 가격이 움직인 봉</td><td>11월 18일은 RSI 저항선 상향 돌파가 관찰된 날이다. 신호에 사용한 RSI 추세선 ID를 보관한다.</td></tr>
+<tr><th scope="row">돌파 이후의 눌림</th><td>관찰 중인 돌파 양봉의 몸통 중심</td><td>11월 27일 돌파의 눌림은 해당 봉의 중심 510,250원에서 본다. 시가 488,500원과 종가 532,000원의 평균이다.</td></tr>
+<tr><th scope="row">밑꼬리 구간의 재방문</th><td>선택한 꼬리의 몸통 아래 끝과 저가</td><td>11월 6일 봉의 밑꼬리를 관찰한다면, 해당 봉의 몸통 아래 끝부터 291,500원까지를 잰다.</td></tr>
+</tbody>
+</table></div>
+<h3>장대양봉 중심선과 밑꼬리</h3>
+<p>장대양봉 후보는 주변 봉 대비 몸통 크기, 거래량, 전고점·박스·추세선 돌파 위치를 함께 기록한다. 최근 돌파의 눌림에는 해당 돌파 봉을 연결한다. 다른 파동의 기준 봉도 역할과 선택 이유를 붙여 보관한다. 몸통 크기·거래량의 수치 기준과 유효 기간, 장대음봉 적용 조건은 검증 전이다.</p>
+<div class="formula">
+<code>몸통 중심 = (시가 + 종가) ÷ 2</code>
+<code>밑꼬리 눈금(r) = min(시가, 종가) − (min(시가, 종가) − 저가) × r</code>
+<p>밑꼬리 눈금 r = 0, 0.50, 0.70, 0.75, 1. 0은 몸통 아래 끝, 1은 저가다. 밑꼬리 길이가 0이면 꼬리 눈금 계산을 생략한다.</p>
+</div>
+<p>마감된 기준 봉과 이후 봉을 비교한다. 꼬리 구간을 벗어난 뒤 다시 접근하면 재방문으로 기록한다. 시가가 기준 아래에서 시작했는지, 직전 거래 범위와 당일 거래 범위가 겹치지 않는 갭이었는지, 장중 얼마나 침범했는지, 종가로 이탈·회복했는지, 기준 저가 아래로 내려갔는지를 별도로 남긴다. 한 번 지킨 뒤 다시 이탈하거나 재방문이 없는 사례도 보관한다. <small>근거 · 11강 3~17쪽과 22~23쪽. 몸통 평균은 정리본의 계산 기준이다.</small></p>
+<h3>전고점·전저점 구간과 거래량 기준 봉</h3>
+<p>당시 확인 가능한 피벗 중 가까운 고점·저점을 묶거나, 주변 기간 대비 거래량이 두드러진 봉의 고가와 선택한 가격 범위를 표시한다. 기준 봉의 고가~저가와 시가·종가 몸통은 별도 작도안으로 기록한다. 구간 경계, 기준 봉·피벗, 거래량 비교 기간, 접촉과 체류 이력을 남긴다. 후보 선정의 거래량 배수와 가격 군집의 허용폭은 검증 항목이다.</p>
+<p>가격 반응은 <a href="#fibonacci">기존 접근·돌파·지지 전환 판정</a>을 재사용한다. 구간 접근은 봉의 범위와 구간의 겹침, 상향 돌파와 저항의 지지 전환은 같은 구간 상단, 하향 이탈과 지지의 저항 전환은 같은 구간 하단으로 평가한다. 구간 안으로 돌아온 봉과 반대 경계까지 넘긴 봉을 구분한다. 기준을 수정할 때는 새 구간 ID와 변경 근거를 남긴다. <small>근거 · 6강 3~11쪽.</small></p>
+</section>
+
+<section id="price-patterns" class="chapter" tabindex="-1" aria-labelledby="price-patterns-title">
+<h2 id="price-patterns-title">가격 추세선·채널·패턴</h2>
+<h3>가격 추세선과 평행채널</h3>
+<p>상승 지지선은 높아지는 가격 저점 두 개, 하락 저항선은 낮아지는 가격 고점 두 개를 연결한다. 평행채널은 같은 기울기의 선을 반대편 피벗에 놓아 세 점으로 만든다. 상단·중단·하단의 접근, 종가 돌파, 재시험과 재이탈을 기록한다. 채널을 복제할 때는 원본의 기울기와 폭을 사용하고, 원본과 복제 채널의 ID를 보관한다. 돌파 근거였던 선의 재이탈은 해당 작도의 무효화 후보로 기록한다.</p>
+<p>8강의 가격 추세선 3차·4차 판정은 접촉과 돌파 시도를 어떻게 셀지 정한 뒤 비교한다. 3차 시도에서 0.25를 통과했는지, 해당 눈금에서 저항을 받고 되밀렸는지 기록한다. RSI 접촉 수와 가격 추세선의 접촉·돌파 시도는 각각의 선에서 관리한다.</p>
+<h3>패턴과 높이 측정</h3>
+<div class="table"><table>
+<thead><tr><th scope="col">패턴 후보</th><th scope="col">돌파·이탈 기준</th><th scope="col">기본 측정 높이</th></tr></thead>
+<tbody>
+<tr><th scope="row">컵앤핸들</th><td>컵의 오른쪽 가장자리 부근 저항</td><td>컵의 깊이</td></tr>
+<tr><th scope="row">역헤드앤숄더</th><td>세 바닥 사이의 반등 고점 두 개를 이은 넥라인</td><td>머리 저점에서 같은 날짜의 넥라인까지</td></tr>
+<tr><th scope="row">헤드앤숄더</th><td>세 봉우리 사이의 골짜기 두 개를 이은 넥라인</td><td>머리 고점에서 같은 날짜의 넥라인까지</td></tr>
+<tr><th scope="row">삼각수렴</th><td>수렴하는 위·아래 경계 중 종가가 넘어선 쪽</td><td>선택한 밑변 높이</td></tr>
+</tbody>
+</table></div>
+<p>패턴 후보를 정할 때 당시 확인 가능한 피벗과 경계를 저장한다. 머리 대신 어깨~골짜기 또는 앞선 조정 폭을 선택한 강의 사례는 원본 두 점을 명시해 별도 측정으로 남긴다. 패턴별 폭·기간·대칭 허용 기준은 비교 검증한다.</p>
+<h3>확장과 목표 눈금</h3>
+<div class="table"><table>
+<thead><tr><th scope="col">작도 방식</th><th scope="col">기준점과 계산</th><th scope="col">관찰할 반응</th></tr></thead>
+<tbody>
+<tr><th scope="row">V2의 2점 상승 확장</th><td>상승 스윙 저점 B와 고점 C로 <code>B + (C − B) × e</code> 계산</td><td>1.272·1.618 레벨 접근과 반응</td></tr>
+<tr><th scope="row">8강의 3점 피보나치 확장</th><td>가격 저점 P1, 고점 P2, 강의의 돌파·분출 기준 P3을 사용한다. 선형 상승 예시는 <code>P3 + 0.25 × (P2 − P1)</code>이다.</td><td>0.25 통과·저항·재이탈. 세 번째 점의 자동 선택 규칙은 검증한다.</td></tr>
+<tr><th scope="row">12강의 1:1 복사 박스</th><td>측정한 높이 H를 돌파 봉에서의 기준선 가격 C에 붙인다. 선형 축에서는 돌파 방향에 따라 <code>C + r × H</code> 또는 <code>C − r × H</code>이다.</td><td>0.25·0.5·0.75·1에서 도달·지지·저항·회복 실패를 기록</td></tr>
+</tbody>
+</table></div>
+<p>기본 검증은 선형 축을 사용한다. 로그 축에서 박스 높이를 투영하는 경우 원본 고가/저가 비율 R을 이용해 <code>C × R<sup>r</sup></code> 또는 <code>C ÷ R<sup>r</sup></code>로 계산한다. 축, 작도 방식, 측정점, 투영 출발점, 무효화 근거를 함께 저장한다. <small>근거 · 8강 2~7쪽, 12강 5~16쪽.</small></p>
+</section>
+
+<section id="trend" class="chapter" tabindex="-1" aria-labelledby="trend-title">
+<h2 id="trend-title">DMI·ADX 방향과 강도 판정</h2>
+<p><strong>+DI와 −DI의 순서</strong>가 우세 방향을 정한다. <strong>ADX의 수준과 변화</strong>는 그 방향의 추세 강도가 얼마나 뚜렷하고 어떻게 바뀌는지 나타낸다. 차트 범례에는 +DI·−DI·ADX 이름을 표시하고, DX는 ADX 계산에 사용한다.</p>
+<h3>일봉 계산 규칙</h3>
+<div class="formula">
+<code>TR = max(H − L, |H − 직전 C|, |L − 직전 C|)</code>
+<code>up = H − 직전 H · down = 직전 L − L</code>
+<code>+DM = up (up &gt; down 및 up &gt; 0), 그 외 0</code>
+<code>−DM = down (down &gt; up 및 down &gt; 0), 그 외 0</code>
+<code>W(t) = (W(t−1) × 13 + x(t)) / 14</code>
+<code>ATR = W(TR) · +DI = 100 × W(+DM) / ATR · −DI = 100 × W(−DM) / ATR</code>
+<code>DX = 100 × |+DI − −DI| / (+DI + −DI) · ADX = W(DX)</code>
+</div>
+<p>첫 봉은 직전 값으로만 사용한다. TR·DM은 첫 14개 유효값의 산술평균으로 평활을 시작하고, ADX는 첫 14개 DX의 산술평균으로 시작한다. 따라서 가격봉 15개째에 ATR·DI, 28개째에 ADX, 29개째에 ADX의 전일 대비 변화를 처음 계산한다. 초기화 전은 데이터 부족으로 표시한다. 초기화 후 ATR이 0이면 두 DI, DI 합이 0이면 DX를 0으로 둔다. 비교에는 반올림 전 값을 쓴다.</p>
+<p class="muted">와일더 평활과 초기화 방식을 정하는 데 참고한 계산 구현. 이 설계는 TR·DM의 14개 평균 초기화를 명시하므로 외부 차트와 비교할 때 초기화 방식과 입력 구간을 함께 확인한다. <a href="https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_ADX.c">TA-Lib ADX</a> · <a href="https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_ATR.c">TA-Lib ATR</a></p>
+<h3>상태와 교차 이벤트</h3>
+<p>ADX 초기 수준은 <strong>20 미만</strong> 약함, <strong>20 이상 25 미만</strong> 중간, <strong>25 이상</strong> 비교적 뚜렷함으로 표시한다. 변화량은 전일 대비 ±0.1포인트 이내를 보합으로 본다. 아래 상태와 강도 수준을 함께 저장한다.</p>
+<div class="table"><table>
+<thead><tr><th scope="col">방향</th><th scope="col">ADX 변화</th><th scope="col">상태</th></tr></thead>
+<tbody>
+<tr><td>+DI &gt; −DI</td><td>상승</td><td>상승 추세 강화</td></tr>
+<tr><td>+DI &gt; −DI</td><td>하락</td><td>상승 추세 둔화 · 지지 확인 시 눌림목 탐색</td></tr>
+<tr><td>−DI &gt; +DI</td><td>상승</td><td>하락 추세 강화</td></tr>
+<tr><td>−DI &gt; +DI</td><td>하락</td><td>하락 추세 약화 · +DI 상승과 −DI 하락이 동반되면 반전 관찰</td></tr>
+<tr><td>한쪽 우세</td><td>보합</td><td>해당 방향 우세 · 강도 보합</td></tr>
+<tr><td>두 DI 동률</td><td>모든 경우</td><td>방향 중립</td></tr>
+</tbody>
+</table></div>
+<p><code>gap = +DI − −DI</code>로 두고 전일 <code>gap ≤ 0</code>, 당일 <code>gap &gt; 0</code>이면 DMI 상향 교차를 기록한다. 반대 부호 전환은 하향 교차다. ADX 재상승은 당일 ADX 변화량이 +0.1 초과이고, 당일 이전 가장 최근의 비보합 변화가 하락이었던 첫 봉이다. 방향·강도 상태와 교차 발생일을 함께 노출한다.</p>
+<h3>대화에 나온 두 사례</h3>
+<p class="muted">첨부 텍스트에 기록된 장중 일봉 수치다. 개념도의 앞선 값들과 눌림목·하락 강화 시나리오는 설명용 가상 수치다.</p>
+
+<p>레인보우로보틱스는 +DI 43.27, −DI 9.81, ADX 31.56으로 상승 우세와 강도 상승이 겹쳤다. 삼성전자는 +DI 25.41, −DI 29.55, ADX 25.96으로 하락 우세가 남아 있고 두 DI의 격차가 좁아졌다. 삼성전자 사례에서 다음 확인 항목은 +DI 상향 교차와 ADX 재상승이다.</p>
+</section>
+
+<section id="strategy" class="chapter" tabindex="-1" aria-labelledby="strategy-title">
+<h2 id="strategy-title">매수 후보와 손절선 판정 규칙</h2>
+<p><a href="#simulation">가상 종목에서 후보 발생과 손절선 갱신 보기 →</a></p>
+<div class="rule-cards">
+  <div class="rule-card">
+    <h3>바닥 반전</h3>
+    <ol>
+      <li><strong>관찰 시작.</strong> −DI 우세에서 +DI 상승, −DI 하락, ADX 하락이 겹친다. 시작일을 포함해 10개 마감봉을 본다.</li>
+      <li><strong>설정 충족.</strong> 구간 안의 RSI 저항선 반복 접촉 후 돌파(접촉 3회 이상)와 피보나치 지지 확인을 기록한다. 이후 스토캐스틱 2개 충족과 지지 유지가 같은 봉에서 성립해야 한다.</li>
+      <li><strong>전환 확인.</strong> 설정이 충족된 봉부터 +DI 상향 교차를 찾는다. 교차 당일 또는 이후 3봉 내 ADX가 재상승하고, 확인 봉에서 +DI 우세와 같은 지지가 유지돼야 한다.</li>
+    </ol>
+    <p class="muted">10봉 만료, 지지 이탈, 확인 전 하락 추세 재강화 중 하나가 발생하면 관찰을 종료한다.</p>
+  </div>
+  <div class="rule-card">
+    <h3>눌림목</h3>
+    <ol>
+      <li><strong>조정 진입.</strong> +DI 우세 상태에서 최근 5봉 내 단기 스토캐스틱 데드크로스 또는 당일 ADX 하락이 있다.</li>
+      <li><strong>지지 확인.</strong> 상승파동 피보나치 지지를 확인하고 같은 레벨이 유지되는지 본다.</li>
+      <li><strong>회복 확인.</strong> RSI가 전일보다 높고 스토캐스틱 2개가 충족된다. 최근 3봉 ADX가 모두 25 이상이거나 당일 ADX가 재상승한다.</li>
+    </ol>
+  </div>
+  <div class="rule-card">
+    <h3>추세추종</h3>
+    <ol>
+      <li><strong>추세 강화.</strong> +DI가 −DI보다 높고, ADX는 25 이상이며 전일보다 0.1포인트 넘게 올라야 한다.</li>
+      <li><strong>가격 확인.</strong> 종가가 저항을 돌파하고, 이후 같은 레벨을 재시험해 지지로 전환하는지 확인한다.</li>
+      <li><strong>후보 표시.</strong> 통합 예시는 지지 전환이 확인된 마감봉에서 추세 강화도 충족할 때 후보를 표시한다. RSI와 스토캐스틱의 모멘텀과 과열 여부를 함께 본다.</li>
+    </ol>
+  </div>
+</div>
+<h3>피보나치 지지 유지</h3>
+<p>지지 확인 뒤 같은 레벨에서 종가가 <code>레벨 − ε</code> 아래로 내려가지 않은 상태다. <code>ε = 전일 ATR × 0.25</code>를 사용한다. <a href="#fibonacci">지지 확인과 돌파의 판정 기준 →</a></p>
+<h3>3중 스토캐스틱 계산</h3>
+<ul>
+  <li><strong>기간.</strong> 단기 5-3-3, 중기 10-6-6, 장기 20-12-12. 첫 숫자는 가격 범위, 뒤 두 숫자는 Slow %K와 %D의 단순이동평균 기간이다.</li>
+  <li><strong>교차.</strong> 전일 K ≤ D이고 당일 K &gt; D이면 골든크로스다. 전일 K ≥ D이고 당일 K &lt; D이면 데드크로스다.</li>
+  <li><strong>2개 이상 충족.</strong> 최근 5개 마감봉 내 골든크로스가 있었고 현재도 K &gt; D인 설정만 센다. K ≤ D인 상태에서 격차가 줄며 2포인트 이내로 들어오면 교차 근접으로 표시한다.</li>
+</ul>
+<details>
+  <summary>Raw %K 공식과 초기화</summary>
+  <p><code>100 × (종가 − 기간 최저가) / (기간 최고가 − 기간 최저가)</code>를 구한 뒤 단순이동평균을 두 번 적용한다. 가격 범위가 0이면 Raw %K는 미정으로 두고, 연속값이 다시 충분히 쌓일 때까지 교차 판정을 보류한다.</p>
+</details>
+<p><a href="#stochastic-example">단기·중기·장기 교차 비교 →</a></p>
+<h3>SMA 방향과 스토캐스틱 %K 관찰</h3>
+<div class="formula">
+<code>다음 SMA(N) = 오늘 SMA(N) + (새 종가 − 빠질 종가) ÷ N</code>
+<p>오늘 확정 봉을 t로 두면 다음 계산에서 빠질 종가는 5이평의 경우 <code>close[t−4]</code>, 20이평은 <code>close[t−19]</code>, 60이평은 <code>close[t−59]</code>다.</p>
+</div>
+<p>다음 봉의 시가와 마감 종가를 각각 빠질 종가와 비교한다. 크면 SMA 상승 조건, 같으면 보합, 작으면 하락 조건이다. 시가는 개장 시점의 잠정 조건이고 종가는 마감 시점의 확정값이다. 캔들과 5·20·60이평의 쌍바닥·쌍봉은 각각 기록하고, 중간 반등 고점이나 조정 저점의 돌파·이탈과 긴 이평선의 방향 변화를 함께 확인한다.</p>
+<p>강의의 5-3-3 Slow %K에서 전일 대비 방향, 변화폭, 20 부근에서 80 부근까지 또는 그 반대로 이동하는 구간을 기록한다. 출발 경계 통과일·도착 경계 통과일·소요 봉 수와 중간 되돌림을 남긴다. 어느 정도의 속도·되돌림을 직행으로 볼지, 세 스토캐스틱의 바닥을 어떻게 정의할지는 검증 항목이다.</p>
+<p>비교안은 기존 교차 조건, %K 흐름 추가, 바닥 관찰 뒤 다음 시가의 5이평·20이평·두 이평 조건 추가, 각 조건의 종가 확인이다. 느린 스토캐스틱이 하락 중일 때의 진입 보류안도 비교한다. 시가 판정에는 직전 확정 봉까지의 지표와 해당 시가를 사용한다. <small>근거 · 5강 9~16쪽과 20~22쪽, RSI (1) 정리본 7~9쪽.</small></p>
+<h3>ATR 손절선 설정과 갱신</h3>
+<div class="rule-cards">
+  <div class="rule-card">
+    <h3>처음 설정</h3>
+    <p><code>확인된 지지 가격 − 확인일 ATR(14) × 배수</code></p>
+    <p class="muted">지지 471,000원, ATR 20,000원, 배수 0.5라면 초기 손절선은 461,000원이다.</p>
+  </div>
+  <div class="rule-card">
+    <h3>상향 갱신</h3>
+    <p>더 높은 저항이 지지로 바뀐 마감봉에서 <code>max(기존 손절선, 새 지지 가격 − 확인일 ATR × 배수)</code>를 적용한다. 계산에 쓴 지지 레벨과 ATR을 기록한다.</p>
+  </div>
+</div>
+<p>0.5배·1배·1.5배를 비교한다. 일봉 백테스트에서는 마감에 신호를 확정하고 이후 거래 가능한 봉의 시가에 체결한다. <a href="#atr-example">ATR 배수별 손절선 비교 →</a></p>
+</section>
+
+<section id="implementation" class="chapter" tabindex="-1" aria-labelledby="implementation-title">
+<h2 id="implementation-title">구현 경계와 검증 기준</h2>
+<h3>입력과 출력</h3>
+<p>입력은 종목·거래소·거래일·마감 여부와 OHLCV다. 종목별로 거래일 오름차순이며 중복이 없는 봉을 받는다. O/H/L/C의 수정주가 기준을 통일하고 가격 관계와 결측을 검사한다. 거래소 휴장일은 봉 개수에 포함하지 않고 누락된 거래일은 복구 뒤 재계산한다. 기존 ETF 가격 데이터에서 시가·고가·저가를 확보한 뒤 캔들 몸통·꼬리·갭, 지지·저항과 채널을 평가할 수 있다. 입력이 부족하면 해당 항목을 데이터 부족으로 표시한다.</p>
+<div class="table"><table>
+<thead><tr><th scope="col">구성 요소</th><th scope="col">책임</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>indicator</code></th><td>RSI, 3중 스토캐스틱과 %K 흐름, DMI·ADX, ATR, SMA와 다음 계산에서 빠질 종가</td></tr>
+<tr><th scope="row"><code>pivot</code></th><td>공통 <code>PivotDetector</code>와 주가 스윙을 선택하는 <code>SwingSelector</code></td></tr>
+<tr><th scope="row"><code>trendline</code> · <code>divergence</code></th><td>RSI와 가격 추세선, 접촉·돌파·재이탈, 평행채널, 가격·RSI 피벗 대응</td></tr>
+<tr><th scope="row"><code>fibonacci</code></th><td>파동별 되돌림·확장 레벨 계산</td></tr>
+<tr><th scope="row"><code>price-level</code></th><td>캔들 몸통·꼬리, 거래량·피벗 기반 가격 구간, 공통 가격 반응 기록</td></tr>
+<tr><th scope="row"><code>pattern</code></th><td>패턴 후보, 넥라인·경계, 측정 높이와 목표 눈금</td></tr>
+<tr><th scope="row"><code>strategy</code> · <code>scanner</code></th><td>DMI·ADX 상태, 후보 단계, 탈락 조건, ATR 손절 후보와 판단 근거 반환</td></tr>
+</tbody>
+</table></div>
+<p>종목 결과에는 평가 봉, 잠정 여부, 전략 단계, 충족·대기·이탈 조건, 지표 값, 작도와 가격 반응을 담는다. 각 근거에는 역할, 기준 봉 또는 피벗의 날짜·가격, 최초 확인 시점, 선택 이유, 작도 ID, 반응이 나온 봉을 기록한다. 이벤트는 <code>종목 + 이벤트 발생 봉 + 전략 버전 + 이벤트 유형 + 대상 ID</code>를 식별자로 사용해 같은 봉을 다시 분석해도 중복 기록을 피한다.</p>
+<h3>구현 전에 합의할 검증 항목</h3>
+<ol>
+<li><strong>작도 재현.</strong> 사람의 RSI 저항선과 A·B·C 기준점을 봉 단위로 비교한다. ±2 접촉 오차, 5봉 간격, 접촉 3회와 RSI 돌파 여유값을 각각 경계값으로 검사한다.</li>
+<li><strong>강의 사례 재현.</strong> 레인보우로보틱스의 파동 저점·RSI 돌파일·돌파 양봉 중심을 각각 확인한다. 두 접촉 직후 돌파, 세 번째 접근 후 반락, 후속 종가 재이탈을 비교한다. SOXL 9월 16일과 10월 19일 전후는 5강 정리본의 SMA·스토캐스틱 연구 사례로 검증한다.</li>
+<li><strong>추가 작도와 반응.</strong> 몸통 중심과 꼬리 70%·75%, 갭과 장중 침범, 종가 회복과 이탈, 가격 박스 상·하단의 역할 전환을 각각 검사한다. 평행 복제의 폭·기울기와 세 가지 확장·투영 방식의 값이 예시 계산과 일치하는지 확인한다.</li>
+<li><strong>미래 데이터 차단.</strong> 10번 봉의 단기 Pivot이 12번 봉에는 없고 13번 봉부터 나타나는지 확인한다. 전체 데이터 재생과 매일 데이터 접두 구간으로 재계산한 결과가 일치하는지 선·스윙·신호를 비교한다.</li>
+<li><strong>지표 대조.</strong> 단조 상승·하락, 평탄 구간, 가격 갭, +DM/−DM 동률, 워밍업 구간을 검증한다. 동일 OHLC와 초기화 규칙으로 독립 계산한 DI·ADX·ATR 기준값을 고정한다.</li>
+<li><strong>상태 전환.</strong> +DI 우세·ADX 상승, −DI 우세·ADX 하락, +DI 우세·ADX 하락, −DI 우세·ADX 상승을 각각 재현한다. DMI 교차 당일과 ADX 재상승 확인일이 별도로 기록되는지 확인한다.</li>
+<li><strong>전략 기여도.</strong> 기존 RSI·스토캐스틱·피보나치 조합과 DMI·ADX 추가 조합을 같은 기간·비용·체결 조건에서 비교한다. 후보 수, 신호 지연, 거래별 손익, 최대 낙폭을 보고, 설정을 고른 구간과 성능을 평가하는 구간은 시간순으로 분리한다.</li>
+<li><strong>추가 조건 비교.</strong> 기존 전략을 비교 기준으로 두고 초기 RSI 돌파, 캔들·가격 구간, SMA 시가·종가 조건, %K 흐름을 각각 비교한다. 가짜 돌파, 재테스트 없이 진행된 사례, 필터 때문에 놓친 상승도 기록한다.</li>
+</ol>
+<p class="muted">설계 초기값은 백테스트에서 조정할 수 있다. 본문에서 구체화한 ADX 변화폭, RSI·피보나치 허용폭, 스윙 필터, 교차 유효기간은 구현 기준을 만들기 위한 초안이며 실데이터 성과는 검증 전이다.</p>
+</section>
+  </article>
+</main>
+<script>
+"use strict";
+
+const scenarios = {
+  trend: {
+    plus: [26, 28, 30, 34, 38, 43.27], minus: [21, 19, 17, 14, 12, 9.81],
+    adx: [19, 21, 23, 25, 28, 31.56], note: "+DI 우세와 ADX 상승이 함께 나타난 추세추종 맥락이다."
+  },
+  reversal: {
+    plus: [11, 13, 16, 19, 22, 25.41], minus: [43, 41, 39, 36, 33, 29.55],
+    adx: [38, 37, 35, 32, 29, 25.96], note: "−DI가 여전히 우세하다. DI 격차 축소와 ADX 하락이 겹쳐 상승 전환 여부를 관찰하는 단계다."
+  },
+  pullback: {
+    plus: [42, 39, 37, 35, 33, 31], minus: [10, 12, 14, 17, 19, 22],
+    adx: [35, 34, 32, 30, 28, 26], note: "+DI가 앞서는 가운데 강도가 떨어졌다. 피보나치 지지와 모멘텀 회복이 눌림목 전략의 확인 항목이다."
+  },
+  falling: {
+    plus: [25, 23, 21, 18, 15, 12], minus: [27, 29, 32, 36, 39, 43],
+    adx: [18, 20, 22, 25, 28, 32], note: "−DI 우세와 ADX 상승이 함께 나타난 하락 추세 강화 예시다."
+  }
+};
+
+const byId = (id) => document.getElementById(id);
+const chartStyles = getComputedStyle(document.documentElement);
+const colors = Object.fromEntries(["plus", "minus", "adx", "rsi"].map((key) => [
+  key, chartStyles.getPropertyValue("--" + key).trim()
+]));
+const ratios = [0.236, 0.382, 0.500, 0.618, 0.786];
+
+// The synthetic price path and Wilder RSI are precomputed for this worked example.
+const exampleClose = [
+  112, 114.5, 117, 119.5, 122, 114.75, 107.5, 100.25, 93, 99.5,
+  106, 112.5, 119, 111.5, 104, 96.5, 89, 93.5, 98, 102.5,
+  107, 102.25, 97.5, 92.75, 88, 95, 102, 109, 116
+];
+const exampleRsi = [
+  57.24, 60.26, 63.06, 65.67, 68.10, 55.78, 46.68, 39.71, 34.21, 41.97,
+  48.51, 54.09, 58.88, 52.12, 46.38, 41.47, 37.22, 41.12, 44.81, 48.30,
+  51.59, 48.11, 44.84, 41.79, 38.94, 44.91, 50.16, 54.80, 58.91
+];
+const examplePivots = [4, 8, 12, 16, 20, 24];
+const rsiLayerLabels = {
+  pivots: "좌우 3봉 피벗",
+  trendline: "세 고점에 접촉한 하락 저항선과 상향 돌파",
+  divergence: "정규 상승 다이버전스"
+};
+
+function chartFrame(canvas, minimum, maximum, ticks, rightPadding = 18, leftPadding = 33) {
+  const bounds = canvas.getBoundingClientRect();
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = Math.round(bounds.width * scale);
+  canvas.height = Math.round(bounds.height * scale);
+  const ctx = canvas.getContext("2d");
+  ctx.scale(scale, scale);
+  const left = leftPadding;
+  const right = bounds.width - rightPadding;
+  const top = 17;
+  const bottom = bounds.height - 17;
+  const y = (value) => bottom - (value - minimum) / (maximum - minimum) * (bottom - top);
+  ctx.font = "11px system-ui";
+  ctx.textBaseline = "middle";
+  for (const tick of ticks) {
+    drawLine(ctx, [[left, y(tick)], [right, y(tick)]], "#dce4ee", 1, tick === 25 ? [3, 3] : []);
+    ctx.fillStyle = "#465671";
+    ctx.fillText(tick.toLocaleString("ko-KR"), 7, y(tick));
+  }
+  return {ctx, left, right, bottom, y};
+}
+
+function drawLine(ctx, points, color, width, dash = []) {
+  ctx.beginPath();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.setLineDash(dash);
+  points.forEach(([x, y], index) => index === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawTrend() {
+  const selected = scenarios[byId("scenario").value];
+  const canvas = byId("trend-chart");
+  const {ctx, left, right, y} = chartFrame(canvas, 0, 50, [0, 10, 25, 40, 50]);
+  for (const series of ["plus", "minus", "adx"]) {
+    const values = selected[series];
+    byId(series + "-value").textContent = values[values.length - 1].toFixed(2);
+    const points = values.map((value, index) => [
+      left + (right - left) * index / (values.length - 1), y(value)
+    ]);
+    drawLine(ctx, points, colors[series], 2.5, series === "adx" ? [6, 3] : []);
+  }
+  byId("trend-note").textContent = selected.note;
+  canvas.setAttribute("aria-label", byId("scenario").selectedOptions[0].textContent + ". " + selected.note);
+}
+
+function drawFibonacci() {
+  const canvas = byId("fib-chart");
+  const {ctx, left, right, y} = chartFrame(canvas, 75, 125, [80, 90, 100, 110, 120], 52);
+  const a = 120;
+  const b = 80;
+  const c = 110;
+  const xA = left + 6;
+  const xB = left + (right - left) * 0.39;
+  const xC = left + (right - left) * 0.72;
+  const showDown = byId("show-down").checked;
+  const showUp = byId("show-up").checked;
+  for (const ratio of ratios) {
+    const levels = [];
+    if (showDown) levels.push([xB, b + (a - b) * ratio, colors.minus, [5, 3], false]);
+    if (showUp) levels.push([xC, c - (c - b) * ratio, colors.plus, [], true]);
+    for (const [start, level, color, dash, onRight] of levels) {
+      drawLine(ctx, [[start, y(level)], [right, y(level)]], color, 1.35, dash);
+      if (ratio === 0.618) {
+        ctx.fillStyle = color;
+        ctx.fillText(level.toFixed(2), onRight ? right + 5 : start + 8, y(level) - 8);
+      }
+    }
+  }
+  drawLine(ctx, [[xA, y(a)], [xB, y(b)], [xC, y(c)]], "#14213a", 2.5);
+  ctx.fillStyle = "#14213a";
+  ctx.fillText("A", xA + 5, y(a) - 8);
+  ctx.fillText("B", xB - 3, y(b) + 12);
+  ctx.fillText("C", xC + 5, y(c) - 8);
+  const visible = [];
+  if (showDown) visible.push("A→B 반등 저항");
+  if (showUp) visible.push("B→C 조정 지지");
+  const layers = visible.length ? visible.join(", ") + " 표시." : "되돌림 선 숨김.";
+  canvas.setAttribute("aria-label", "가상 스윙 A 120, B 80, C 110. " + layers);
+}
+
+function drawRsiPane(canvas, values, scale, layers, isRsi) {
+  const {ctx, left, right, bottom, y} = chartFrame(canvas, scale.min, scale.max, scale.ticks, 32);
+  const x = (index) => left + (right - left) * index / (values.length - 1);
+  const point = (index) => [x(index), y(values[index])];
+  const seriesColor = isRsi ? colors.rsi : "#14233a";
+  drawLine(ctx, values.map((_, index) => point(index)), seriesColor, 2.2);
+
+  if (isRsi && layers.trendline) {
+    const first = 4;
+    const last = 20;
+    const slope = (values[last] - values[first]) / (last - first);
+    const end = values.length - 1;
+    const projected = values[first] + slope * (end - first);
+    drawLine(ctx, [point(first), [x(end), y(projected)]], colors.minus, 2, [6, 4]);
+    const [breakoutX, breakoutY] = point(26);
+    ctx.fillStyle = colors.minus;
+    ctx.fillRect(breakoutX - 3, breakoutY - 3, 6, 6);
+  }
+
+  if (layers.divergence) drawLine(ctx, [point(8), point(24)], colors.plus, 2.8);
+
+  if (layers.pivots) {
+    ctx.fillStyle = "#f9fbfd";
+    ctx.strokeStyle = seriesColor;
+    ctx.lineWidth = 1.8;
+    for (const index of examplePivots) {
+      const [px, py] = point(index);
+      ctx.beginPath();
+      ctx.arc(px, py, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  ctx.fillStyle = "#465671";
+  ctx.textAlign = "center";
+  for (const index of [0, 8, 16, 24, 28]) ctx.fillText((index + 1) + "봉", x(index), bottom + 9);
+
+  const visibleLayers = Object.entries(rsiLayerLabels)
+    .filter(([key]) => layers[key] && (isRsi || key !== "trendline"))
+    .map(([, label]) => label);
+  const description = isRsi ? "가상 RSI(14)" : "가상 종가";
+  canvas.setAttribute("aria-label", description + (visibleLayers.length ? " · " + visibleLayers.join(", ") : ""));
+}
+
+function drawRsiExample() {
+  const layers = Object.fromEntries(Object.keys(rsiLayerLabels).map((key) => [
+    key, byId("show-rsi-" + key).checked
+  ]));
+  drawRsiPane(byId("rsi-price-chart"), exampleClose, {min: 84, max: 126, ticks: [90, 100, 110, 120]}, layers, false);
+  drawRsiPane(byId("rsi-value-chart"), exampleRsi, {min: 25, max: 75, ticks: [30, 40, 50, 60, 70]}, layers, true);
+  for (const [key, visible] of Object.entries(layers)) {
+    byId("rsi-" + key + "-note").hidden = !visible;
+  }
+}
+
+const stochasticPeriodSettings = [
+  {id: "short", label: "단기 5-3-3", range: 5, smoothK: 3, smoothD: 3},
+  {id: "medium", label: "중기 10-6-6", range: 10, smoothK: 6, smoothD: 6},
+  {id: "long", label: "장기 20-12-12", range: 20, smoothK: 12, smoothD: 12}
+];
+const stochasticBars = Array.from({length: 132}, (_, index) => {
+  const close = 100 + 10 * Math.sin(index / 6) + 4 * Math.sin(index / 2.5) + 0.06 * index;
+  return {close, high: close + 1.4 + 0.3 * Math.cos(index), low: close - 1.4 - 0.3 * Math.sin(index)};
+});
+const stochasticVisibleBars = 64;
+
+function movingAverage(values, period) {
+  return values.map((_, index) => {
+    if (index + 1 < period) return null;
+    const window = values.slice(index + 1 - period, index + 1);
+    if (window.some((value) => value === null)) return null;
+    return window.reduce((sum, value) => sum + value, 0) / period;
+  });
+}
+
+function calculateStochastic(bars, setting) {
+  const raw = bars.map((bar, index) => {
+    if (index + 1 < setting.range) return null;
+    const window = bars.slice(index + 1 - setting.range, index + 1);
+    const high = Math.max(...window.map((entry) => entry.high));
+    const low = Math.min(...window.map((entry) => entry.low));
+    return high > low ? 100 * (bar.close - low) / (high - low) : null;
+  });
+  const k = movingAverage(raw, setting.smoothK);
+  const d = movingAverage(k, setting.smoothD);
+  const crosses = k.map((value, index) => {
+    if (index === 0 || d[index - 1] === null || d[index] === null) return null;
+    const difference = value - d[index];
+    const previous = k[index - 1] - d[index - 1];
+    if (previous <= 0 && difference > 0) return "golden";
+    if (previous >= 0 && difference < 0) return "dead";
+    return null;
+  });
+  return {k, d, crosses};
+}
+
+const stochasticExamples = stochasticPeriodSettings.map((setting) => {
+  const {k, d, crosses} = calculateStochastic(stochasticBars, setting);
+  const first = stochasticBars.length - stochasticVisibleBars;
+  const events = {golden: [], dead: []};
+  for (let index = first; index < stochasticBars.length; index++) {
+    if (crosses[index]) events[crosses[index]].push(index - first);
+  }
+  return {id: setting.id, label: setting.label, k: k.slice(first), d: d.slice(first), first, events};
+});
+
+function drawStochasticPanel(example) {
+  const canvas = byId("stoch-" + example.id + "-chart");
+  const {ctx, left, right, bottom, y} = chartFrame(canvas, 0, 100, [20, 50, 80], 32);
+  const last = example.k.length - 1;
+  const x = (index) => left + (right - left) * index / last;
+  drawLine(ctx, example.k.map((value, index) => [x(index), y(value)]), colors.rsi, 2);
+  drawLine(ctx, example.d.map((value, index) => [x(index), y(value)]), colors.adx, 1.8, [4, 3]);
+
+  for (const [kind, direction, color] of [["golden", -1, colors.plus], ["dead", 1, colors.minus]]) {
+    for (const index of example.events[kind]) {
+      const px = x(index);
+      const py = y(example.k[index]);
+      ctx.beginPath();
+      ctx.moveTo(px, py + 5 * direction);
+      ctx.lineTo(px - 4.5, py - 4 * direction);
+      ctx.lineTo(px + 4.5, py - 4 * direction);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = "#f9fbfd";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+  }
+
+  ctx.fillStyle = "#465671";
+  ctx.textAlign = "center";
+  const bar = (index) => example.first + index + 1;
+  for (const index of [0, 16, 32, 48, last]) ctx.fillText(bar(index) + "봉", x(index), bottom + 9);
+  const summary = [["골든크로스", example.events.golden], ["데드크로스", example.events.dead]]
+    .map(([label, points]) => label + " " + (points.length ? points.map(bar).join("·") + "봉" : "없음"))
+    .join(" · ");
+  byId("stoch-" + example.id + "-events").textContent = summary;
+  canvas.setAttribute("aria-label", example.label + " Slow %K와 %D · " + summary);
+}
+
+function drawStochasticExample() {
+  let visible = false;
+  for (const example of stochasticExamples) {
+    const enabled = byId("show-stoch-" + example.id).checked;
+    byId("stoch-" + example.id).hidden = !enabled;
+    if (!enabled) continue;
+    drawStochasticPanel(example);
+    visible = true;
+  }
+  byId("stochastic-legend").hidden = !visible;
+  byId("stochastic-empty").hidden = visible;
+}
+
+const atrExamplePrices = [432800, 453000, 462000, 450000, 488000, 505000, 494000, 532800, 520000, 496000, 502000, 488000, 473000, 482000, 478000, 489000];
+const atrMultiplierInputs = document.querySelectorAll('input[name="atr-multiplier"]');
+
+function drawAtrExample() {
+  const canvas = byId("atr-chart");
+  const {ctx, left, right, y} = chartFrame(canvas, 420000, 550000, [430000, 460000, 490000, 520000, 550000], 20, 56);
+  const peakIndex = 7;
+  const low = atrExamplePrices[0];
+  const high = atrExamplePrices[peakIndex];
+  const atr = 20000;
+  const support = Math.round(high - (high - low) * 0.618);
+  const multiplier = Number(document.querySelector('input[name="atr-multiplier"]:checked').value);
+  const stop = support - atr * multiplier;
+  const won = (value) => value.toLocaleString("ko-KR") + "원";
+  const x = (index) => left + (right - left) * index / (atrExamplePrices.length - 1);
+
+  drawLine(ctx, atrExamplePrices.map((value, index) => [x(index), y(value)]), "#14233a", 2.4);
+  ctx.fillStyle = "#14233a";
+  ctx.fillText("B", x(0) + 4, y(low) + 11);
+  ctx.fillText("C", x(peakIndex) - 3, y(high) - 10);
+
+  ctx.textAlign = "right";
+  for (const [value, color, dash] of [[support, colors.plus, [6, 4]], [stop, colors.minus, []]]) {
+    drawLine(ctx, [[x(peakIndex), y(value)], [right, y(value)]], color, 2, dash);
+    ctx.fillStyle = color;
+    ctx.fillText(won(value), right - 2, y(value) - 8);
+  }
+
+  byId("atr-stop-price").value = won(stop);
+  canvas.setAttribute("aria-label", "가상 가격 · 0.618 지지선 " + won(support) + " · ATR " + multiplier + "배 손절선 " + won(stop));
+}
+
+const simulationStart = 42;
+
+function interpolateCloses(seed, anchors) {
+  const closes = [...seed];
+  for (const [target, count] of anchors) {
+    const previous = closes.at(-1);
+    for (let step = 1; step <= count; step++) closes.push(previous + (target - previous) * step / count);
+  }
+  return closes;
+}
+
+const scenarioDefinitions = {
+  reversal: {
+    close: interpolateCloses([
+      106.069, 107.527, 107.610, 107.619, 106.846, 105.813, 105.274, 104.840, 105.536, 106.458,
+      107.788, 108.350, 108.342, 107.503, 106.822, 105.910, 105.364, 105.846, 106.826, 107.738,
+      108.323, 108.742, 108.166, 106.857, 106.328, 106.053, 106.352, 107.255, 107.859, 108.895,
+      109.071, 108.464, 107.759, 106.348, 106.417, 106.737, 107.170, 108.183, 109.373, 109.078,
+      109.039, 108.093
+    ], [[124, 6], [83, 9], [122, 6], [85, 4], [104, 4], [90.86, 4], [91.995, 2], [123, 3],
+        [105.2, 1], [109, 1], [114, 1], [116, 1], [119, 1]]),
+    swing: {low: 56, high: 70, ratio: 0.618},
+    note: "하락 약화 관찰 → RSI 저항선 돌파·피보나치 지지·스토캐스틱 2개 → +DI 상향 교차와 ADX 재상승",
+    levelsNote: "이후 이전 반등 고점이 지지로 전환되면 손절선을 올린다."
+  },
+  pullback: {
+    close: interpolateCloses(
+      Array.from({length: simulationStart}, (_, index) => 91 + 0.42 * index + 1.5 * Math.sin(index * 0.58)),
+      [[98, 4], [132, 9], [115.125, 4], [130, 8], [136, 3], [132.55, 3], [140, 4], [144, 3]]
+    ),
+    swing: {low: 45, high: 54, ratio: 0.5},
+    note: "+DI 우세 중 조정 → 0.500 조정 지지 → RSI 반등·스토캐스틱 2개·ADX 기준 충족",
+    levelsNote: "이후 상승파동 고점이 지지로 전환되면 손절선을 올린다."
+  },
+  trend: {
+    close: [
+      ...Array.from({length: simulationStart}, (_, index) => 100 + 0.48 * index + 2.3 * Math.sin(index * 0.75)),
+      121, 124, 127, 124, 121, 117, 112, 106, 100, 95, 98, 101, 104, 107,
+      105, 103, 102, 103, 105, 108, 110, 113, 116, 114.9, 117.5, 118.4, 121, 123,
+      120.8, 124, 126, 128, 124, 126, 130, 132, 127.8, 131, 133, 132, 135
+    ],
+    note: "0.786 반등 저항 돌파 → 재시험 후 지지 전환 → +DI 우세·ADX 25 이상 및 상승",
+    levelsNote: "이후 전고점이 지지로 전환되면 손절선을 올린다."
+  }
+};
+
+function wilderAverage(values) {
+  let average = null;
+  let seedCount = 0;
+  let sum = 0;
+  return values.map((value) => {
+    if (value === null) return null;
+    if (average !== null) {
+      average = (13 * average + value) / 14;
+      return average;
+    }
+    sum += value;
+    seedCount++;
+    if (seedCount === 14) average = sum / 14;
+    return average;
+  });
+}
+
+function findPivots(values, direction) {
+  return values.flatMap((value, index) => {
+    if (index < 3 || index + 3 >= values.length || value === null) return [];
+    const neighbors = values.slice(index - 3, index + 4);
+    const pivot = neighbors.every((other, offset) =>
+      offset === 3 || (other !== null && (value - other) * direction > 0)
+    );
+    return pivot ? [index] : [];
+  });
+}
+
+function rsiResistanceAt(rsi, rsiHighs, end) {
+  const highs = rsiHighs.filter((index) => index >= simulationStart && index + 3 <= end);
+  const candidates = [];
+  for (const [position, first] of highs.entries()) {
+    for (const last of highs.slice(position + 1)) {
+      const slope = (rsi[last] - rsi[first]) / (last - first);
+      if (slope >= 0 || last - first < 5) continue;
+      const line = (index) => rsi[first] + slope * (index - first);
+      if (rsi.slice(first, end + 1).some((value, offset) => value - line(first + offset) > 2)) continue;
+      const contacts = [];
+      for (const index of highs.slice(position)) {
+        if (contacts.length && index - contacts.at(-1) < 5) continue;
+        if (Math.abs(rsi[index] - line(index)) <= 2) contacts.push(index);
+      }
+      if (contacts.length < 3) continue;
+      const error = contacts.reduce((sum, index) => sum + Math.abs(rsi[index] - line(index)), 0) / contacts.length;
+      candidates.push({line, count: contacts.length, error, recent: contacts.at(-1)});
+    }
+  }
+  candidates.sort((a, b) => b.count - a.count || a.error - b.error || b.recent - a.recent);
+  return candidates[0]?.line;
+}
+
+function hasBullishDivergence({bars, priceLows, rsi, rsiLows}, end) {
+  const lows = priceLows.filter((index) => index >= simulationStart && index + 6 <= end);
+  const paired = [];
+  const used = new Set();
+  for (const pricePivot of lows) {
+    const nearby = rsiLows.filter((index) => Math.abs(index - pricePivot) <= 3 && !used.has(index));
+    nearby.sort((a, b) => Math.abs(a - pricePivot) - Math.abs(b - pricePivot) || a - b);
+    if (!nearby.length) continue;
+    used.add(nearby[0]);
+    paired.push([pricePivot, nearby[0]]);
+  }
+  if (paired.length < 2) return false;
+  const [[earlyPrice, earlyRsi], [latePrice, lateRsi]] = paired.slice(-2);
+  return earlyRsi < lateRsi && bars[latePrice].low < bars[earlyPrice].low && rsi[lateRsi] > rsi[earlyRsi];
+}
+
+function measureSimulation(definition) {
+  const close = definition.close.map((value) => Math.round(value * 1000));
+  const bars = close.map((value) => ({close: value, high: value + 650, low: value - 650}));
+  const atr = wilderAverage(bars.map((bar, index) => {
+    if (!index) return null;
+    return Math.max(bar.high - bar.low, Math.abs(bar.high - close[index - 1]), Math.abs(bar.low - close[index - 1]));
+  }));
+  const changes = close.map((value, index) => index ? value - close[index - 1] : null);
+  const gain = wilderAverage(changes.map((value) => value === null ? null : Math.max(0, value)));
+  const loss = wilderAverage(changes.map((value) => value === null ? null : Math.max(0, -value)));
+  const rsi = gain.map((value, index) => value === null ? null : value + loss[index] ? 100 * value / (value + loss[index]) : 50);
+  // Equal, constant high/low offsets make directional movement identical to signed close movement here.
+  const plus = gain.map((value, index) => value === null ? null : 100 * value / atr[index]);
+  const minus = loss.map((value, index) => value === null ? null : 100 * value / atr[index]);
+  const adx = wilderAverage(plus.map((value, index) => {
+    if (value === null) return null;
+    return value + minus[index] ? 100 * Math.abs(value - minus[index]) / (value + minus[index]) : 0;
+  }));
+  const stochastic = stochasticPeriodSettings.map((setting) => calculateStochastic(bars, setting));
+  const last = bars.length - 1;
+  const rsiHighs = findPivots(rsi, 1);
+  let priorAdxDirection = 0;
+  const states = bars.map((_, index) => {
+    const delta = adx[index] === null || !index || adx[index - 1] === null ? 0 : adx[index] - adx[index - 1];
+    const adxTurn = delta > 0.1 && priorAdxDirection < 0;
+    if (Math.abs(delta) > 0.1) priorAdxDirection = Math.sign(delta);
+    const resistance = rsiResistanceAt(rsi, rsiHighs, index - 1);
+    const rsiBreakout = Boolean(resistance && rsi[index - 1] <= resistance(index - 1) + 1 && rsi[index] > resistance(index) + 1);
+    const recentCrosses = stochastic.filter(({k, d, crosses}) =>
+      d[index] !== null && k[index] > d[index] && crosses.slice(Math.max(0, index - 4), index + 1).includes("golden")).length;
+    return {
+      delta, adxTurn, rsiBreakout, resistance: Boolean(resistance), recentCrosses,
+      rsiRising: index > 0 && rsi[index - 1] !== null && rsi[index] > rsi[index - 1],
+      adxStable: index >= 2 && adx.slice(index - 2, index + 1).every((value) => value >= 25),
+      strongTrend: plus[index] > minus[index] && adx[index] >= 25 && delta > 0.1,
+      price: "", phase: "", entry: {}
+    };
+  });
+  return {
+    ...definition, close, bars, atr, rsi, plus, minus, adx, stochastic, states, last,
+    priceHighs: findPivots(bars.map((bar) => bar.high), 1),
+    priceLows: findPivots(bars.map((bar) => bar.low), -1),
+    rsiLows: findPivots(rsi, -1)
+  };
+}
+
+function supportBounds(model, level, index) {
+  const tolerance = model.atr[index - 1] * 0.25;
+  return {lower: level.value - tolerance, upper: level.value + tolerance};
+}
+
+function advanceSupport(model, level, index, tracking) {
+  const {lower, upper} = supportBounds(model, level, index);
+  const bar = model.bars[index];
+  if (bar.close < lower) {
+    tracking.approach = null;
+    tracking.support = null;
+    return false;
+  }
+  if (bar.low <= upper && bar.high >= lower) tracking.approach ??= index;
+  if (tracking.approach === null) return false;
+  if (index - tracking.approach > 3) {
+    tracking.approach = null;
+    return false;
+  }
+  if (bar.close <= upper) return false;
+  tracking.support = index;
+  tracking.approach = null;
+  return true;
+}
+
+function findRetest(model, level, start, checkCandidate = false) {
+  let breakoutAt = null;
+  let candidate = null;
+  const tracking = {approach: null, support: null};
+  for (let index = Math.max(start, level.ready); index <= model.last; index++) {
+    const {lower, upper} = supportBounds(model, level, index);
+    const state = model.states[index];
+    if (model.close[index] < lower) {
+      breakoutAt = null;
+      tracking.approach = tracking.support = null;
+    }
+    if (breakoutAt === null && model.close[index - 1] <= upper && model.close[index] > upper) {
+      breakoutAt = index;
+      state.price = level.label + " 돌파";
+    } else if (breakoutAt !== null && advanceSupport(model, level, index, tracking)) {
+      state.price = level.label + " 지지 전환";
+      if (!checkCandidate) return index;
+      if (state.strongTrend) candidate ??= index;
+    }
+    if (checkCandidate) state.entry = {breakoutAt, supportAt: tracking.support};
+  }
+  return candidate;
+}
+
+function findPullbackCandidate(model, level) {
+  let adjustmentAt = null;
+  let candidate = null;
+  const tracking = {approach: null, support: null};
+  const shortCrosses = model.stochastic[0].crosses;
+  for (let index = level.ready; index <= model.last; index++) {
+    const state = model.states[index];
+    if (model.plus[index] <= model.minus[index]) {
+      adjustmentAt = null;
+      tracking.approach = tracking.support = null;
+      continue;
+    }
+    if (state.delta < -0.1 || shortCrosses.slice(index - 4, index + 1).includes("dead")) adjustmentAt ??= index;
+    if (adjustmentAt === null) continue;
+    state.phase = "상승 추세 내 조정";
+    if (advanceSupport(model, level, index, tracking)) state.price = level.label + " 확인";
+    state.entry = {adjustmentAt, supportAt: tracking.support};
+    if (tracking.support === null) continue;
+    state.phase = "지지 확인 · 회복 대기";
+    if (state.rsiRising && state.recentCrosses >= 2 && (state.adxStable || state.adxTurn)) {
+      state.phase = "RSI 반등 · 스토캐스틱·ADX 충족";
+      candidate ??= index;
+    }
+  }
+  return candidate;
+}
+
+function findReversalCandidate(model, level) {
+  let watch = null;
+  let rsiBreakoutAt = null;
+  let setupAt = null;
+  let diCross = null;
+  let candidate = null;
+  const tracking = {approach: null, support: null};
+  for (let index = level.ready; index <= model.last; index++) {
+    const state = model.states[index];
+    const {lower} = supportBounds(model, level, index);
+    const aboveSupport = model.close[index] >= lower;
+    const down = model.minus[index] > model.plus[index];
+    if (watch !== null && (index - watch >= 10 || !aboveSupport || (down && state.delta > 0.1))) {
+      watch = diCross = null;
+      rsiBreakoutAt = setupAt = null;
+      tracking.approach = tracking.support = null;
+    }
+    const weakening = down && model.plus[index] > model.plus[index - 1]
+      && model.minus[index] < model.minus[index - 1] && state.delta < -0.1;
+    if (watch === null && aboveSupport && weakening) watch = index;
+    if (watch === null) continue;
+    state.phase = "하락 약화 관찰";
+    if (state.rsiBreakout) rsiBreakoutAt ??= index;
+    if (advanceSupport(model, level, index, tracking)) state.price = level.label + " 확인";
+    if (rsiBreakoutAt !== null && tracking.support !== null && state.recentCrosses >= 2) setupAt ??= index;
+    const entry = {watch, rsiBreakoutAt, supportAt: tracking.support, setupAt};
+    state.entry = entry;
+    if (setupAt === null) continue;
+    state.phase = "RSI·지지·교차 충족";
+    if (model.plus[index - 1] <= model.minus[index - 1] && model.plus[index] > model.minus[index]) diCross = index;
+    entry.diCross = diCross;
+    entry.diWindow = diCross !== null && index - diCross <= 3 && model.plus[index] > model.minus[index];
+    if (!entry.diWindow) continue;
+    state.phase = "+DI 상향 교차 · ADX 재상승 대기";
+    if (state.adxTurn) {
+      state.phase = "+DI 상향 교차 · ADX 재상승 확인";
+      candidate ??= index;
+    }
+  }
+  return candidate;
+}
+
+function buildSimulation(strategy, definition) {
+  const model = measureSimulation(definition);
+  const {bars, priceHighs, priceLows} = model;
+  let levels;
+  let candidate;
+  if (strategy === "trend") {
+    const a = priceHighs.find((index) => index >= simulationStart);
+    const b = priceLows.find((index) => index > a);
+    levels = [
+      {label: "0.786 반등 저항", value: bars[b].low + 0.786 * (bars[a].high - bars[b].low), ready: b + 3},
+      {label: "전고점", value: bars[a].high, ready: a + 3}
+    ];
+    candidate = findRetest(model, levels[0], levels[0].ready, true);
+  } else {
+    const {low, high, ratio} = definition.swing;
+    // Use the stated example swing only after both short pivots have closed.
+    const ready = Math.max(low, high) + 3;
+    levels = [
+      {label: ratio.toFixed(3) + " 조정 지지", value: bars[high].high - ratio * (bars[high].high - bars[low].low), ready},
+      {label: "이전 고점", value: bars[high].high, ready}
+    ];
+    if (!priceLows.includes(low) || !priceHighs.includes(high)) throw Error("Invalid example swing");
+    candidate = strategy === "pullback" ? findPullbackCandidate(model, levels[0]) : findReversalCandidate(model, levels[0]);
+  }
+  const events = [];
+  if (candidate !== null) {
+    events.push({index: candidate, kind: "candidate", support: levels[0].value});
+    const update = findRetest(model, levels[1], candidate);
+    if (update !== null) events.push({index: update, kind: "raise", support: levels[1].value});
+  }
+  return {...model, strategy, levels, events};
+}
+
+const simulations = Object.fromEntries(Object.entries(scenarioDefinitions).map(([strategy, definition]) => [
+  strategy, buildSimulation(strategy, definition)
+]));
+const simulationSlider = byId("simulation-bar");
+const simulationScenario = byId("simulation-strategy");
+const simulationEventList = byId("simulation-events");
+const formatWon = (value) => Math.round(value).toLocaleString("ko-KR") + "원";
+
+function selectSimulation() {
+  const model = simulations[simulationScenario.value];
+  simulationSlider.min = simulationStart;
+  simulationSlider.max = model.last;
+  simulationSlider.step = 1;
+  simulationSlider.value = model.last;
+  const buttons = model.events.map((event) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.addEventListener("click", () => {
+      simulationSlider.value = event.index;
+      drawSimulation();
+    });
+    return button;
+  });
+  simulationEventList.replaceChildren(...buttons);
+  byId("simulation-note").textContent = model.note + ". " + model.levelsNote + " 가상 종목 · 마감봉 기준.";
+}
+
+function entryChecksAt(model, index) {
+  const state = model.states[index];
+  const entry = state.entry;
+  const base = model.levels[0];
+  const plus = model.plus[index];
+  const minus = model.minus[index];
+  const adx = model.adx[index];
+  const barLabel = (bar) => (bar + 1) + "봉";
+  const reached = (when) => when !== null && when !== undefined;
+  const status = (label, passed, evidence) => ({label, passed, evidence});
+  const milestone = (label, when, pending) => status(label, reached(when), reached(when) ? barLabel(when) + " 확인" : pending);
+  const diStrength = status("+DI 우세", plus > minus, "+DI " + plus.toFixed(1) + " / −DI " + minus.toFixed(1));
+  const adxDelta = (state.delta >= 0 ? "+" : "") + state.delta.toFixed(2);
+  const levelPending = index < base.ready ? "스윙 확정 대기" : formatWon(base.value) + " 재확인 대기";
+
+  if (model.strategy === "trend") {
+    return [
+      milestone("0.786 반등 저항 돌파", entry.breakoutAt, index < base.ready ? "스윙 확정 대기" : formatWon(base.value) + " 돌파 대기"),
+      milestone("재시험 후 지지 전환", entry.supportAt, reached(entry.breakoutAt) ? "돌파 이후 같은 레벨의 지지 확인 대기" : "저항 돌파 먼저 확인"),
+      diStrength,
+      status("ADX 25 이상", adx >= 25, "현재 " + adx.toFixed(1)),
+      status("ADX 전일 대비 0.1 초과 상승", state.delta > 0.1, "전일 대비 " + adxDelta)
+    ];
+  }
+
+  if (model.strategy === "pullback") {
+    const minAdx = Math.min(...model.adx.slice(index - 2, index + 1));
+    return [
+      diStrength,
+      milestone("상승 추세 안의 조정", entry.adjustmentAt, "최근 단기 데크 또는 ADX 하락 대기"),
+      milestone("0.500 피보나치 지지 유지", entry.supportAt, levelPending),
+      status("RSI 전일 대비 반등", state.rsiRising, model.rsi[index - 1].toFixed(1) + " → " + model.rsi[index].toFixed(1)),
+      status("스토캐스틱 골크 2개 이상", state.recentCrosses >= 2, "최근 5봉 · " + state.recentCrosses + "/3"),
+      status("ADX 유지 또는 재상승", state.adxStable || state.adxTurn, state.adxTurn ? "당일 재상승" : "최근 3봉 최저 " + minAdx.toFixed(1) + " / 기준 25")
+    ];
+  }
+
+  const setupLogged = reached(entry.setupAt);
+  const crosses = setupLogged ? model.states[entry.setupAt].recentCrosses : state.recentCrosses;
+  const crossEvidence = reached(entry.diCross)
+    ? barLabel(entry.diCross) + " 교차 · " + (entry.diWindow ? "유효" : "유효 조건 밖")
+    : "RSI·지지·골크 확인 후 상향 교차 대기";
+  return [
+    milestone("하락 약화 관찰 구간", entry.watch, "−DI 우세에서 두 DI 격차 축소와 ADX 하락 대기"),
+    milestone("관찰 구간 내 RSI 저항선 돌파", entry.rsiBreakoutAt, "RSI 상향 돌파 대기"),
+    milestone("0.618 피보나치 지지 유지", entry.supportAt, levelPending),
+    status("스토캐스틱 골크 2개 이상", crosses >= 2, setupLogged
+      ? barLabel(entry.setupAt) + " 설정 " + crosses + "/3 · 현재 " + state.recentCrosses + "/3"
+      : "최근 5봉 · " + crosses + "/3"),
+    status("+DI 상향 교차 및 우세", Boolean(entry.diWindow), crossEvidence),
+    status("교차 뒤 3봉 내 ADX 재상승", Boolean(entry.diWindow && state.adxTurn), "현재 ADX " + adx.toFixed(1) + " · 전일 대비 " + adxDelta)
+  ];
+}
+
+function renderEntryChecklist(model, index) {
+  const checks = entryChecksAt(model, index);
+  const candidate = model.events.find((event) => event.kind === "candidate" && event.index <= index);
+  const count = checks.filter((check) => check.passed).length;
+  const candidateText = candidate ? (candidate.index + 1) + "봉 후보 발생" : "후보 대기";
+  const summary = (index + 1) + "봉 · " + count + "/" + checks.length + " 충족 · " + candidateText;
+  byId("entry-checklist-summary").textContent = summary;
+  byId("entry-checklist-items").replaceChildren(...checks.map(({label, passed, evidence}) => {
+    const item = document.createElement("li");
+    const copy = document.createElement("div");
+    const title = document.createElement("strong");
+    const detail = document.createElement("small");
+    const badge = document.createElement("span");
+    title.textContent = label;
+    detail.textContent = evidence;
+    badge.className = passed ? "check-state is-met" : "check-state";
+    badge.textContent = passed ? "✓ 충족" : "○ 대기";
+    copy.append(title, detail);
+    item.append(copy, badge);
+    return item;
+  }));
+}
+
+function drawSimulation() {
+  const model = simulations[simulationScenario.value];
+  const index = Number(simulationSlider.value);
+  const multiplier = Number(byId("simulation-multiplier").value);
+  let stop = null;
+  const stops = model.events.map((event) => {
+    stop = Math.max(stop ?? -Infinity, event.support - model.atr[event.index] * multiplier);
+    return {...event, stop};
+  });
+  const reached = stops.filter((event) => event.index <= index);
+  const last = reached.at(-1);
+  const state = model.states[index];
+  renderEntryChecklist(model, index);
+  const canvas = byId("simulation-chart");
+  const {ctx, left, right, bottom, y} = chartFrame(canvas, 75000, 150000, [80000, 100000, 120000, 140000], 24, 55);
+  const x = (bar) => left + (right - left) * (bar - simulationStart) / (model.last - simulationStart);
+  drawLine(ctx, model.close.slice(simulationStart, index + 1)
+    .map((value, offset) => [x(simulationStart + offset), y(value)]), "#14233a", 2.4);
+  for (const level of model.levels) {
+    if (index >= level.ready) drawLine(ctx, [[x(level.ready), y(level.value)], [x(index), y(level.value)]], colors.adx, 1.35, [5, 4]);
+  }
+  const stopPoints = [];
+  for (const event of reached) {
+    if (stopPoints.length) stopPoints.push([x(event.index), stopPoints.at(-1)[1]]);
+    stopPoints.push([x(event.index), y(event.stop)]);
+  }
+  if (last) {
+    stopPoints.push([x(index), y(last.stop)]);
+    drawLine(ctx, stopPoints, colors.minus, 2.4);
+  }
+  for (const event of reached) {
+    const candidate = event.kind === "candidate";
+    const px = x(event.index);
+    const py = y(candidate ? model.close[event.index] : event.stop);
+    ctx.beginPath();
+    if (candidate) ctx.arc(px, py, 5, 0, 2 * Math.PI);
+    else {
+      ctx.moveTo(px, py - 5);
+      ctx.lineTo(px + 5, py);
+      ctx.lineTo(px, py + 5);
+      ctx.lineTo(px - 5, py);
+      ctx.closePath();
+    }
+    ctx.fillStyle = candidate ? colors.plus : colors.minus;
+    ctx.fill();
+    if (candidate) {
+      ctx.beginPath();
+      ctx.arc(px, y(event.stop), 3, 0, 2 * Math.PI);
+      ctx.fillStyle = colors.minus;
+      ctx.fill();
+    }
+  }
+  ctx.fillStyle = "#465671";
+  ctx.textAlign = "center";
+  for (let tick = 0; tick <= 4; tick++) {
+    const bar = Math.round(simulationStart + (model.last - simulationStart) * tick / 4);
+    ctx.fillText((bar + 1) + "봉", x(bar), bottom + 9);
+  }
+
+  stops.forEach((event, position) => {
+    const label = event.kind === "candidate" ? "매수 후보" : "손절선 갱신";
+    const button = simulationEventList.children[position];
+    button.textContent = (event.index + 1) + "봉 " + label + " · " + formatWon(event.stop);
+    button.setAttribute("aria-pressed", String(event.index === index));
+  });
+  const lastRsiBreakout = model.states.slice(simulationStart, index + 1).findLastIndex((item) => item.rsiBreakout);
+  const rsiContext = state.rsiBreakout ? "저항선 돌파" : lastRsiBreakout >= 0
+    ? (lastRsiBreakout + simulationStart + 1) + "봉 저항선 돌파"
+    : state.resistance ? "저항선 감시" : "저항선 미형성";
+  const bullDivergence = hasBullishDivergence(model, index);
+  let positionLabel = "후보 대기";
+  if (last?.index === index) positionLabel = last.kind === "candidate" ? "매수 후보 발생" : "손절선 상향 갱신";
+  else if (last) positionLabel = "후보 발생 이후 추적";
+  byId("simulation-bar-label").value = (index + 1) + "봉";
+  simulationSlider.setAttribute("aria-valuetext", (index + 1) + "번째 마감봉");
+  const trendState = state.strongTrend ? "추세 강화 충족" : "추세 강화 대기";
+  const entryPhase = state.phase && (!last || last.kind === "candidate" && last.index === index) ? state.phase : "";
+  byId("sim-signal").textContent = [positionLabel, entryPhase || (model.strategy === "trend" ? trendState : "")].filter(Boolean).join(" · ");
+  const base = model.levels[0];
+  byId("sim-fib").textContent = state.price || (index >= base.ready ? base.label + " · " + formatWon(base.value) : "스윙 확정 대기");
+  byId("sim-stop").textContent = formatWon(model.atr[index]) + " · " + (last ? formatWon(last.stop) : "설정 대기");
+  const rsiMove = state.rsiRising ? " 상승" : "";
+  byId("sim-rsi").textContent = model.rsi[index].toFixed(1) + rsiMove + " · " + rsiContext + " · " + (bullDivergence ? "상승 다이버전스" : "상승 다이버전스 없음");
+  const stochStates = model.stochastic.map(({k, d, crosses}, position) => {
+    const period = ["단기", "중기", "장기"][position];
+    if (d[index] === null) return period + " 계산 대기";
+    if (crosses[index] === "golden") return period + " 골크";
+    if (crosses[index] === "dead") return period + " 데크";
+    if (k[index] === d[index]) return period + " K=D";
+    return period + (k[index] > d[index] ? " K>D" : " K<D");
+  });
+  byId("sim-stochastic").textContent = stochStates.join(" · ") + " · 최근 골크 " + state.recentCrosses + "/3";
+  byId("sim-dmi").textContent = "+DI " + model.plus[index].toFixed(1) + " · −DI " + model.minus[index].toFixed(1)
+    + " · ADX " + model.adx[index].toFixed(1) + (state.adxTurn ? " 재상승" : "");
+  canvas.setAttribute("aria-label", (index + 1) + "봉까지의 가상 종가 · " + positionLabel
+    + (last ? " · ATR 손절선 " + formatWon(last.stop) : " · ATR 손절선 설정 대기"));
+}
+
+function drawCharts() {
+  if (!byId("charts").hidden) {
+    drawTrend();
+    drawFibonacci();
+  }
+  if (!byId("rsi-example").hidden) drawRsiExample();
+  if (!byId("stochastic-example").hidden) drawStochasticExample();
+  if (!byId("atr-example").hidden) drawAtrExample();
+  if (!byId("simulation").hidden) drawSimulation();
+}
+
+byId("scenario").addEventListener("change", drawTrend);
+byId("show-down").addEventListener("change", drawFibonacci);
+byId("show-up").addEventListener("change", drawFibonacci);
+for (const layer of Object.keys(rsiLayerLabels)) {
+  byId("show-rsi-" + layer).addEventListener("change", drawRsiExample);
+}
+for (const {id} of stochasticPeriodSettings) {
+  byId("show-stoch-" + id).addEventListener("change", drawStochasticExample);
+}
+for (const input of atrMultiplierInputs) input.addEventListener("change", drawAtrExample);
+selectSimulation();
+simulationScenario.addEventListener("change", () => {
+  selectSimulation();
+  drawSimulation();
+});
+simulationSlider.addEventListener("input", drawSimulation);
+byId("simulation-multiplier").addEventListener("change", drawSimulation);
+const chapterMenu = byId("chapters");
+const previewPages = ["charts", "rsi-example", "stochastic-example", "atr-example", "simulation"];
+const chapterIds = Array.from(document.querySelectorAll(".chapter"), (chapter) => chapter.id);
+const pageIds = [...previewPages, ...chapterIds];
+const pager = byId("page-turn");
+
+function showPage(moveFocus = false) {
+  const pageIndex = Math.max(0, pageIds.indexOf(location.hash.slice(1)));
+  const activePage = pageIds[pageIndex];
+  chapterMenu.value = chapterIds.includes(activePage) ? activePage : "";
+  for (const id of pageIds) byId(id).hidden = id !== activePage;
+  for (const id of previewPages) {
+    const link = byId(id + "-link");
+    if (id === activePage) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  const previous = pager.querySelector("[data-previous]");
+  const next = pager.querySelector("[data-next]");
+  previous.hidden = pageIndex === 0;
+  next.hidden = pageIndex === pageIds.length - 1;
+  if (!previous.hidden) previous.href = "#" + pageIds[pageIndex - 1];
+  if (!next.hidden) next.href = "#" + pageIds[pageIndex + 1];
+  pager.querySelector("[data-page-count]").textContent = (pageIndex + 1) + " / " + pageIds.length;
+
+  drawCharts();
+  window.scrollTo(0, 0);
+  if (moveFocus) {
+    const target = byId(previewPages.includes(activePage) ? activePage + "-link" : activePage);
+    target.focus({preventScroll: true});
+  }
+}
+
+chapterMenu.addEventListener("change", () => { location.hash = chapterMenu.value; });
+window.addEventListener("hashchange", () => showPage(true));
+window.addEventListener("resize", drawCharts);
+document.body.classList.remove("no-js");
+showPage();
+</script>
+</body>
+</html>
