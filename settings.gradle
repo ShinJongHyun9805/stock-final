@@ -1,1 +1,3 @@
 rootProject.name = 'stock'
+include 'backend'
+include 'frontend'

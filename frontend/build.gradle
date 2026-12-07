@@ -1,0 +1,41 @@
+def npmCommand = {
+    if (System.getProperty('os.name').toLowerCase().contains('windows')) {
+        return 'npm.cmd'
+    }
+
+    def homebrewNpm = file('/opt/homebrew/bin/npm')
+    if (homebrewNpm.exists()) {
+        return homebrewNpm.absolutePath
+    }
+
+    def usrLocalNpm = file('/usr/local/bin/npm')
+    if (usrLocalNpm.exists()) {
+        return usrLocalNpm.absolutePath
+    }
+
+    return 'npm'
+}()
+
+tasks.register('npmInstall', Exec) {
+    group = 'frontend'
+    description = 'Install frontend dependencies.'
+    commandLine npmCommand, 'install'
+}
+
+tasks.register('npmLint', Exec) {
+    group = 'frontend'
+    description = 'Run frontend lint.'
+    commandLine npmCommand, 'run', 'lint'
+}
+
+tasks.register('npmBuild', Exec) {
+    group = 'frontend'
+    description = 'Build the Next.js frontend.'
+    commandLine npmCommand, 'run', 'build'
+}
+
+tasks.register('npmDev', Exec) {
+    group = 'frontend'
+    description = 'Start the Next.js development server.'
+    commandLine npmCommand, 'run', 'dev'
+}
