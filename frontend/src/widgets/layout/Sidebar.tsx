@@ -38,7 +38,7 @@ const fallbackMenus: MenuItem[] = [
   {
     id: 5,
     code: "BAROMETER2",
-    name: "ETF 바로미터2",
+    name: "ETF 시세 추이",
     path: "/barometer2",
     iconName: "ListOrdered",
     displayOrder: 2,

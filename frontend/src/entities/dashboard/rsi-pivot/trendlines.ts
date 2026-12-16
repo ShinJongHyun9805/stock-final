@@ -7,7 +7,7 @@ export function trendValue({ start, slope }: Pick<Trendline, "start" | "slope">,
 }
 
 export function evaluateTrendlines(
-  bars: readonly AnalysisBar[],
+  bars: readonly Pick<AnalysisBar, "time">[],
   rsi: readonly Sample[],
   pivots: readonly Pivot[],
   lastFinalized: number,
@@ -37,7 +37,7 @@ export function evaluateTrendlines(
 }
 
 export function evaluateLine(
-  bars: readonly AnalysisBar[],
+  bars: readonly Pick<AnalysisBar, "time">[],
   rsi: readonly Sample[],
   start: Pivot,
   end: Pivot,

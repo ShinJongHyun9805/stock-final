@@ -161,6 +161,9 @@ class TossInvestClosingPriceClientTest {
         assertThat(result).isPresent();
         assertThat(result.get().providerSymbol()).isEqualTo("ARKK");
         assertThat(result.get().tradeDate()).isEqualTo(LocalDate.of(2026, 7, 6));
+        assertThat(result.get().openPrice()).isEqualByComparingTo("73.10");
+        assertThat(result.get().highPrice()).isEqualByComparingTo("75.20");
+        assertThat(result.get().lowPrice()).isEqualByComparingTo("72.80");
         assertThat(result.get().closePrice()).isEqualByComparingTo(new BigDecimal("74.55"));
         assertThat(result.get().volume()).isEqualTo(1234567L);
         assertThat(result.get().currency()).isEqualTo("USD");

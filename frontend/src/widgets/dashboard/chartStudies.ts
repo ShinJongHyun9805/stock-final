@@ -26,6 +26,8 @@ const MOVING_AVERAGE_STUDIES: ChartStudy[] = ([
   preset: { base: "sma", inputs: { length, color, source: "Close", offset: 0 } },
 }));
 
+const STOCHASTIC_COLORS = { kColor: "#f04452", dColor: "#3182f6" };
+
 const OSCILLATOR_STUDIES: readonly ChartStudy[] = [
   { type: RSI_STUDY_TYPE, label: "RSI", defaultVisible: true },
   {
@@ -77,6 +79,7 @@ export function registerChartStudies(registry: {
     if (!preset) continue;
     const base = registry.getNativeIndicator(preset.base);
     if (!base) throw new Error(`${label} 지표를 찾을 수 없습니다.`);
+    const colors: Record<string, string> = preset.base === "stochastic" ? STOCHASTIC_COLORS : {};
 
     // Keep each preset's periods fixed so the displayed names stay accurate.
     registry.registerNativeIndicator({
@@ -86,8 +89,10 @@ export function registerChartStudies(registry: {
       paneHint: base.paneHint,
       legend: preset.base !== "sma",
       waitsForHistory: base.waitsForHistory,
-      inputsSchema: () => base.inputsSchema().filter(({ key }) => !Object.hasOwn(preset.inputs, key)),
-      defaultInputs: () => ({ ...base.defaultInputs(), ...preset.inputs }),
+      inputsSchema: () => base.inputsSchema()
+        .filter(({ key }) => !Object.hasOwn(preset.inputs, key))
+        .map(input => Object.hasOwn(colors, input.key) ? { ...input, defval: colors[input.key] } : input),
+      defaultInputs: () => ({ ...base.defaultInputs(), ...preset.inputs, ...colors }),
       create: () => base.create(),
     });
   }

@@ -25,6 +25,7 @@ public class CollectExecutionCommandService {
             CollectExecutionItemStatus.FAILED
     );
 
+    private final EtfRotationHistoryService rotationHistory;
     private final CollectExecutionDao collectExecutionDao;
     private final CollectExecutionItemDao collectExecutionItemDao;
 
@@ -63,6 +64,9 @@ public class CollectExecutionCommandService {
 
         // 집계 결과를 기준으로 execution의 SUCCESS/PARTIAL_FAILED/FAILED를 결정한다.
         execution.complete(successCount, failedCount);
+        if (failedCount == 0 && successCount == execution.getTotalCount()) {
+            rotationHistory.recordIfAbsent(execution.getToDate());
+        }
     }
 
     /**

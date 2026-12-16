@@ -58,7 +58,7 @@ class EtfPriceCollectionItemProcessorTest {
                 .thenReturn(results);
         when(etfPriceSaveService.saveClosingPrices(etf, results)).thenReturn(new EtfPriceSaveResult(1, 1, 0));
 
-        processor.process(100L);
+        processor.process(100L, List.of());
 
         verify(collectExecutionCommandService).markItemSuccess(100L, 1, 1);
         verify(collectExecutionCommandService, never()).markItemFailed(100L, "closing price not found");
@@ -77,7 +77,7 @@ class EtfPriceCollectionItemProcessorTest {
                 .thenReturn(results);
         when(etfPriceSaveService.saveClosingPrices(etf, results)).thenReturn(new EtfPriceSaveResult(1, 0, 1));
 
-        processor.process(100L);
+        processor.process(100L, List.of());
 
         verify(collectExecutionCommandService).markItemPartialFailed(
                 100L,
@@ -99,7 +99,7 @@ class EtfPriceCollectionItemProcessorTest {
         when(etfClosingPriceLookupPort.findRecentDailyClosingPrices("TOSSINVEST", "ARKK", item.getToDate(), 5))
                 .thenReturn(List.of());
 
-        processor.process(100L);
+        processor.process(100L, List.of());
 
         verify(collectExecutionCommandService).markItemFailed(100L, "closing price not found");
         verify(etfPriceSaveService, never()).saveClosingPrices(etf, List.of());
@@ -113,7 +113,7 @@ class EtfPriceCollectionItemProcessorTest {
         when(collectExecutionCommandService.markItemRunning(100L)).thenReturn(item);
         when(etfDao.findById(10L)).thenThrow(new IllegalStateException("lookup broken"));
 
-        processor.process(100L);
+        processor.process(100L, List.of());
 
         verify(collectExecutionCommandService).markItemFailed(100L, "lookup broken");
     }
@@ -128,7 +128,7 @@ class EtfPriceCollectionItemProcessorTest {
         when(etfClosingPriceLookupPort.findRecentDailyClosingPrices("TOSSINVEST", "XLI", item.getToDate(), 5))
                 .thenThrow(new EtfClosingPriceLookupException("Toss candles API failed. symbol=XLI, status=404"));
 
-        processor.process(100L);
+        processor.process(100L, List.of());
 
         verify(collectExecutionCommandService)
                 .markItemFailed(100L, "Toss candles API failed. symbol=XLI, status=404");
@@ -151,7 +151,7 @@ class EtfPriceCollectionItemProcessorTest {
                 .thenReturn(results);
         when(etfPriceSaveService.saveClosingPrices(etf, results)).thenReturn(new EtfPriceSaveResult(1, 0, 0));
 
-        processor.process(100L);
+        processor.process(100L, List.of());
 
         verify(etfClosingPriceLookupPort, times(2))
                 .findRecentDailyClosingPrices("TOSSINVEST", "SOXX", item.getToDate(), 5);
@@ -165,7 +165,7 @@ class EtfPriceCollectionItemProcessorTest {
         when(collectExecutionCommandService.markItemRunning(100L))
                 .thenThrow(new IllegalStateException("item load failed"));
 
-        assertThatNoException().isThrownBy(() -> processor.process(100L));
+        assertThatNoException().isThrownBy(() -> processor.process(100L, List.of()));
         verify(collectExecutionCommandService).markItemFailed(100L, "item load failed");
     }
 
@@ -179,7 +179,22 @@ class EtfPriceCollectionItemProcessorTest {
                 .when(collectExecutionCommandService)
                 .markItemFailed(100L, "item load failed");
 
-        assertThatNoException().isThrownBy(() -> processor.process(100L));
+        assertThatNoException().isThrownBy(() -> processor.process(100L, List.of()));
+    }
+
+    @Test
+    void incrementalRequestsOnlyTheMissingDayEvenWhenLaterPricesExist() {
+        Etf etf = etf(10L, "ARKK");
+        var dates = List.of(2, 6, 7).stream().map(d -> LocalDate.of(2026, 7, d)).toList();
+        var gap = CollectExecutionItem.create(item(100L, etf).getCollectExecution(), etf, dates.get(1), 1);
+        var result = List.of(lookup(dates.get(1), "75.10"));
+        when(collectExecutionCommandService.markItemRunning(100L)).thenReturn(gap);
+        when(etfDao.findById(10L)).thenReturn(Optional.of(etf));
+        when(etfClosingPriceLookupPort.findRecentDailyClosingPrices("TOSSINVEST", "ARKK", dates.get(1), 1))
+                .thenReturn(result);
+        when(etfPriceSaveService.saveMissing(etf, result, dates, 1, 1)).thenReturn(new EtfPriceSaveResult(1, 0, 0));
+        processor().process(100L, dates);
+        verify(collectExecutionCommandService).markItemSuccess(100L, 1, 0);
     }
 
     private EtfPriceCollectionItemProcessor processor() {
@@ -192,7 +207,8 @@ class EtfPriceCollectionItemProcessorTest {
     }
 
     private EtfClosingPriceLookupResult lookup(LocalDate tradeDate, String closePrice) {
-        return new EtfClosingPriceLookupResult("ARKK", tradeDate, new BigDecimal(closePrice), 1000L, "USD");
+        return new EtfClosingPriceLookupResult("ARKK", tradeDate, new BigDecimal(closePrice), new BigDecimal(closePrice),
+                new BigDecimal(closePrice), new BigDecimal(closePrice), 1000L, "USD");
     }
 
     private CollectExecutionItem item(Long id, Etf etf) {

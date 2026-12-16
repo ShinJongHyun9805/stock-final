@@ -52,6 +52,7 @@ export function RsiPivotReadout({ result, currency }: { result: RsiPivotAnalysis
   const latest = latestDivergenceStatus(result);
   const supportBreak = latest?.bearish && latest.signal?.confirmedAt && bearishDivergence.supportBreakAt &&
     bearishDivergence.supportBreakAt.time >= latest.signal.confirmedAt.time ? bearishDivergence.supportBreakAt : null;
+  const recovery = result.blueSupportRecovery ?? supportFollowUp;
   const supportLine = supportFollowUp?.line ?? result.support;
   const risingStochastic = breakoutStochastic && breakoutStochastic.value > breakoutStochastic.previous ? breakoutStochastic : null;
   const gap = distance === null ? null : Number(Math.abs(distance).toFixed(2));
@@ -86,11 +87,16 @@ export function RsiPivotReadout({ result, currency }: { result: RsiPivotAnalysis
           {breakdownFollowUp && <ProgressCard timeframe={timeframe} followUp={breakdownFollowUp} currency={currency} />}
         </div>
       )}
-      {(supportFollowUp || supportBreak || risingStochastic) && (
+      {(recovery || supportBreak || risingStochastic) && (
         <ul aria-label="관련 신호" className="space-y-1.5 px-3 pb-3 sm:px-4">
           {supportFollowUp && <li className="flex flex-wrap items-baseline gap-x-2">
             <strong className={supportFollowUp.state === "BROKEN" ? "text-amber-300" : "text-teal-300"}>{SUPPORT_LABELS[supportFollowUp.state]}</strong>
             <span className="text-zinc-400">{date.format(supportFollowUp.event.time)}{!supportFollowUp.finalized && ` · 진행 ${label}`}</span>
+          </li>}
+          {recovery?.l3Candidate && <li role="status" className="flex flex-wrap items-baseline gap-x-2">
+            <strong className="text-emerald-300">{result.blueSupportRecovery && "파란색 L1·L2 · "}L3 후보 · 지지선 회복</strong>
+            <span>저점 {date.format(recovery.l3Candidate.time)} · RSI {NUMBER_FORMAT.format(recovery.l3Candidate.value)}</span>
+            <span className="text-emerald-200">{date.format(recovery.event.time)} 마감 · 진입 검토</span>
           </li>}
           {supportBreak && <li className="flex flex-wrap items-baseline gap-x-2">
             <strong className="text-rose-300">하락 다이버전스 확정 + RSI 지지선 하향 이탈</strong>

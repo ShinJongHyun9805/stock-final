@@ -1,246 +1,89 @@
-import type { BarometerPeriod, EtfBarometerViewGroup, EtfBarometerViewItem } from "@/src/entities/barometer/model";
-import { StateMessage } from "@/src/shared/ui/StateMessage";
-import { formatCurrency, formatDateTime, formatNumber } from "@/src/shared/lib/format";
+import { ChevronRight } from "lucide-react";
+import { useState } from "react";
+import type { EtfBarometerItem } from "@/src/entities/barometer/model";
+import { EtfStocksDialog } from "./EtfStocksDialog";
+import type { DailyTable } from "@/src/entities/barometer/daily-table";
+import { formatCandlePrice } from "@/src/shared/lib/format";
 
-function revealTicker(row: HTMLDivElement | null) {
+function revealTicker(row: HTMLTableRowElement | null) {
   row?.scrollIntoView({ block: "center", inline: "nearest" });
 }
 
-export function BarometerGroups({
-  period,
-  groups,
-  highlightedTicker,
-  dailyDateColumns,
-  realtimeSnapshotAt,
-}: {
-  period: BarometerPeriod;
-  groups: EtfBarometerViewGroup[];
+const weekday = new Intl.DateTimeFormat("ko-KR", { weekday: "short", timeZone: "UTC" });
+
+export function BarometerGroups({ table, highlightedTicker, search }: {
+  table: DailyTable;
   highlightedTicker?: string;
-  dailyDateColumns: string[];
-  realtimeSnapshotAt: string | null;
+  search: string;
 }) {
+  const [selected, setSelected] = useState<EtfBarometerItem | null>(null);
+  const { dates, groups, rows } = table;
+  const columns = dates.map((date, index) => ({ date, index })).reverse();
+  const query = search.trim().toLowerCase();
+  const items = groups.flatMap(group => group.items
+    .filter(item => [item.ticker, item.name, group.name].some(value => value.toLowerCase().includes(query)))
+    .map(item => ({ item, group: group.name })));
+
+  if (!items.length) {
+    return <p role="status" className="py-12 text-center text-sm text-gray-400">
+      {query ? "검색과 일치하는 ETF가 없습니다." : "표시할 ETF가 없습니다."}
+    </p>;
+  }
+
   return (
-    <div className="flex flex-col gap-4">
-      {groups.map((group) => (
-        <section key={group.categoryId} className="bg-[#141414] border border-[#2a2a2a] rounded-lg overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-[#2a2a2a]">
-            <div>
-              <p className="text-sm font-semibold text-white">{group.categoryName}</p>
-              <p className="text-xs text-gray-500 mt-0.5">{group.itemLabel}</p>
-            </div>
-            <span className="rounded-md border border-[#2a2a2a] px-2 py-1 text-xs text-gray-400">
-              {group.items.length}개
-            </span>
-          </div>
-          <BarometerHeader period={period} dailyDateColumns={dailyDateColumns} />
-          {group.items.length === 0 && <StateMessage message="카테고리에 활성 ETF가 없습니다." />}
-          {group.items.map((item) => {
-            const highlighted = item.ticker.trim().toUpperCase() === highlightedTicker;
+    <div className="max-h-[max(320px,calc(100dvh-174px))] overflow-auto rounded-xl border border-[#303438] bg-[#131517]">
+      <table aria-label="ETF별 종가와 전 거래일 대비 등락률" className="w-full border-separate border-spacing-0 whitespace-nowrap text-right text-sm tabular-nums">
+        <thead className="sticky top-0 z-20 text-xs text-gray-300">
+          <tr>
+            <th scope="col" className="sticky left-0 z-10 border-b border-r border-[#303438] bg-[#1b1e21] px-4 py-3.5 text-left">
+              ETF · 그룹
+            </th>
+            {columns.map(({ date }, position) => (
+              <th scope="col" key={date} className={`min-w-24 border-b border-[#303438] px-3 py-3.5 xl:px-5 ${position === 0 ? "bg-[#19312b] text-emerald-300" : "bg-[#1b1e21]"}`}>
+                <time dateTime={date} title={date}>{date.slice(5).replace("-", "/")} {weekday.format(new Date(date))}</time>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {items.map(({ item, group }) => {
+            const ticker = item.ticker.trim().toUpperCase();
+            const highlighted = ticker === highlightedTicker;
+            const cells = rows.get(ticker);
             return (
-              <div key={item.etfId} ref={highlighted ? revealTicker : undefined}
-                aria-current={highlighted || undefined}
-                className={`border-b border-[#202020] last:border-b-0 ${highlighted ? "bg-emerald-400/15 shadow-[inset_3px_0_#4ade80]" : ""}`}>
-                <BarometerRow period={period} item={item} dailyDateColumns={dailyDateColumns} realtimeSnapshotAt={realtimeSnapshotAt} />
-              </div>
+              <tr key={item.etfId} ref={highlighted ? revealTicker : undefined} aria-current={highlighted || undefined}
+                className={highlighted ? "bg-[#16392e]" : "bg-[#131517] hover:bg-[#202428]"}>
+                <th scope="row" title={item.name}
+                  className={`sticky left-0 z-10 border-b border-r border-[#292d30] bg-inherit px-4 py-2.5 text-left ${highlighted ? "shadow-[inset_3px_0_#4ade80]" : ""}`}>
+                  <button type="button" aria-haspopup="dialog" aria-label={`${ticker} 구성종목 보기`}
+                    onClick={() => setSelected(item)}
+                    className="group flex w-full cursor-pointer items-center justify-between gap-2 rounded text-left outline-offset-4 hover:text-emerald-300 focus-visible:outline-emerald-300">
+                    <span className="flex flex-col xl:flex-row xl:items-center xl:gap-3">
+                      <span className={`min-w-14 font-semibold ${highlighted ? "text-emerald-300" : ""}`}>{ticker}</span>
+                      <span className="text-xs font-normal text-gray-400">{group}</span>
+                    </span>
+                    <ChevronRight size={14} className="text-gray-500 group-hover:text-emerald-300" />
+                  </button>
+                </th>
+                {columns.map(({ date, index }, position) => {
+                  const cell = cells?.[index];
+                  const rate = cell?.changeRate;
+                  const color = rate == null || rate === 0 ? "text-gray-500" : rate > 0 ? "text-[#ff858b]" : "text-[#83afff]";
+                  return (
+                    <td key={date} className={`border-b border-[#292d30] px-3 py-2.5 xl:px-5 ${position === 0 ? "bg-emerald-400/5 font-semibold text-white" : "text-gray-300"}`}>
+                      {cell ? formatCandlePrice(cell.close, "USD") : "—"}
+                      <div className={`mt-0.5 text-xs font-medium ${color}`}>
+                        {rate == null ? "—" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}
+                      </div>
+                    </td>
+                  );
+                })}
+              </tr>
             );
           })}
-        </section>
-      ))}
+        </tbody>
+      </table>
+      {selected && <EtfStocksDialog etf={selected} onDismiss={() => setSelected(null)} />}
     </div>
   );
-}
-
-function BarometerHeader({
-  period,
-  dailyDateColumns,
-}: {
-  period: BarometerPeriod;
-  dailyDateColumns: string[];
-}) {
-  if (period === "DAILY") {
-    return (
-      <div
-        className="grid items-center gap-3 px-4 py-3 border-b border-[#202020] text-[11px] font-semibold text-gray-500 uppercase"
-        style={{ gridTemplateColumns: dailyGridTemplate(dailyDateColumns.length) }}
-      >
-        <span>티커</span>
-        {dailyDateColumns.map((date) => (
-          <span key={date} className="text-center">{formatShortDate(date)}</span>
-        ))}
-      </div>
-    );
-  }
-
-  const labels = period === "REALTIME"
-    ? ["티커", "이름", "현재가", "이전 수집 대비 등락률", "수집 일시", "상태"]
-    : ["티커", "이름", "주초 종가", "최근 종가", "등락률"];
-
-  return (
-    <div className={`grid ${resolveRowGridClass(period)} px-4 py-3 border-b border-[#202020] text-[11px] font-semibold text-gray-500 uppercase`}>
-      {labels.map((label) => (
-        <span key={label} className={period === "REALTIME" && label === "수집 일시" ? "text-center" : undefined}>
-          {label}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-function BarometerRow({
-  period,
-  item,
-  dailyDateColumns,
-  realtimeSnapshotAt,
-}: {
-  period: BarometerPeriod;
-  item: EtfBarometerViewItem;
-  dailyDateColumns: string[];
-  realtimeSnapshotAt: string | null;
-}) {
-  if (period === "REALTIME") {
-    return (
-      <RowShell period={period} item={item}>
-        <ValueText value={formatCurrency(item.price)} unavailable={item.price == null} />
-        <ChangeText value={item.changeRate} />
-        <CenteredValueText value={formatDateTime(realtimeSnapshotAt)} unavailable={realtimeSnapshotAt == null} />
-        <StatusText item={item} />
-      </RowShell>
-    );
-  }
-
-  if (period === "DAILY") {
-    return (
-      <DailyMatrixRow item={item} dailyDateColumns={dailyDateColumns} />
-    );
-  }
-
-  return (
-    <RowShell period={period} item={item}>
-      <ValueText value={formatCurrency(item.basePrice)} unavailable={item.basePrice == null} />
-      <ValueText value={formatCurrency(item.price)} unavailable={item.price == null} />
-      <ChangeText value={item.changeRate} />
-    </RowShell>
-  );
-}
-
-function resolveRowGridClass(period: BarometerPeriod) {
-  return period === "REALTIME"
-    ? "grid-cols-[90px_1fr_130px_130px_170px_100px]"
-    : "grid-cols-[90px_1fr_130px_130px_130px]";
-}
-
-function RowShell({
-  period,
-  item,
-  children,
-}: {
-  period: BarometerPeriod;
-  item: EtfBarometerViewItem;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={`grid ${resolveRowGridClass(period)} items-center px-4 py-3 text-sm`}>
-      <span className="font-semibold text-[#4ade80]">{item.ticker}</span>
-      <span className="text-white truncate">{item.name}</span>
-      {children}
-    </div>
-  );
-}
-
-function DailyMatrixRow({
-  item,
-  dailyDateColumns,
-}: {
-  item: EtfBarometerViewItem;
-  dailyDateColumns: string[];
-}) {
-  const dailyValuesByDate = new Map((item.dailyChanges ?? []).map((change) => [change.tradeDate, change]));
-
-  return (
-    <div
-      className="grid items-center gap-3 px-4 py-3 text-sm"
-      style={{ gridTemplateColumns: dailyGridTemplate(dailyDateColumns.length) }}
-    >
-      <div className="group relative min-w-0 cursor-help">
-        <div className="w-fit">
-          <p className="cursor-help font-semibold text-[#4ade80]">{item.ticker}</p>
-        </div>
-        <div className="pointer-events-none absolute bottom-full left-0 z-20 mb-1 hidden w-max max-w-72 rounded-md border border-[#2a2a2a] bg-[#101010] px-2.5 py-1.5 text-xs leading-5 text-gray-200 shadow-xl shadow-black/40 group-hover:block">
-          {item.name}
-        </div>
-      </div>
-      {dailyDateColumns.map((date) => {
-        const dailyValue = dailyValuesByDate.get(date);
-        return (
-          <div key={date} className="text-center">
-            <DailyPriceText
-              closePrice={dailyValue?.closePrice ?? null}
-              changeRate={dailyValue?.changeRate ?? null}
-            />
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function DailyPriceText({
-  closePrice,
-  changeRate,
-}: {
-  closePrice: number | null;
-  changeRate: number | null;
-}) {
-  if (closePrice == null) {
-    return <span className="text-gray-600">-</span>;
-  }
-  if (changeRate == null) {
-    return <span className="text-gray-400">{formatCurrency(closePrice)}</span>;
-  }
-
-  const positive = changeRate >= 0;
-  return (
-    <span className="inline-flex items-baseline justify-center gap-1 whitespace-nowrap">
-      <span className="text-gray-300">{formatCurrency(closePrice)}</span>
-      <span className={positive ? "text-[#4ade80]" : "text-red-400"}>
-        ({positive ? "+" : ""}{formatNumber(changeRate)}%)
-      </span>
-    </span>
-  );
-}
-
-function ValueText({ value, unavailable }: { value: string; unavailable: boolean }) {
-  return <span className={unavailable ? "text-gray-600" : "text-gray-400"}>{value}</span>;
-}
-
-function CenteredValueText({ value, unavailable }: { value: string; unavailable: boolean }) {
-  return <span className={`text-center ${unavailable ? "text-gray-600" : "text-gray-400"}`}>{value}</span>;
-}
-
-function ChangeText({ value }: { value: number | null }) {
-  if (value == null) {
-    return <span className="text-gray-600">-</span>;
-  }
-  const positive = value >= 0;
-  return (
-    <span className={positive ? "text-[#4ade80]" : "text-red-400"}>
-      {positive ? "+" : ""}{formatNumber(value)}%
-    </span>
-  );
-}
-
-function StatusText({ item }: { item: EtfBarometerViewItem }) {
-  if (item.status === "READY" || item.status === "SUCCESS") {
-    return <span className="text-xs text-gray-400">완료</span>;
-  }
-  return <span className="text-xs text-gray-500">{item.message ?? item.status}</span>;
-}
-
-function formatShortDate(value: string): string {
-  const [, month, day] = value.split("-");
-  return month && day ? `${month}/${day}` : value;
-}
-
-function dailyGridTemplate(dateCount: number): string {
-  return `110px repeat(${Math.max(dateCount, 1)}, minmax(78px, 1fr))`;
 }

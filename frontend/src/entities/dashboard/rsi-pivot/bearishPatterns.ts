@@ -1,3 +1,4 @@
+import { trackThirdLow } from "./followUp";
 import type { AnalysisBar, BearishPattern, ConfirmedDivergence, Pivot, RsiPivotSettings, Sample } from "./model";
 import { evaluateLine, trendValue } from "./trendlines";
 
@@ -31,7 +32,9 @@ export function bearishPatterns(
     if (!nextLow.confirmedAt || nextLow.confirmedAt.index > through) continue;
     const line = evaluateLine(bars, rsi.slice(0, through + 1), pattern.firstLow, nextLow, lowsByIndex, through, settings, -1);
     if (!line) continue;
-    const index = line.endedAt?.index ?? through;
+    const tracking = trackThirdLow(bars, rsi, line, through, settings);
+    const index = tracking?.through ?? line.endedAt?.index ?? through;
+    pattern.recovery = tracking?.recovery;
     pattern.support = line;
     pattern.supportEnd = { index, time: bars[index].time, value: trendValue(line, index) };
   }
