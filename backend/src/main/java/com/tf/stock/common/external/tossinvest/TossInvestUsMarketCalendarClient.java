@@ -3,6 +3,8 @@ package com.tf.stock.common.external.tossinvest;
 import com.tf.stock.common.external.market.UsMarketCalendarLookupPort;
 import com.tf.stock.common.external.market.UsMarketSession;
 import java.net.URI;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.client.RestClientResponseException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -16,6 +18,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+@Slf4j
 @Component
 public class TossInvestUsMarketCalendarClient implements UsMarketCalendarLookupPort {
 
@@ -46,22 +49,40 @@ public class TossInvestUsMarketCalendarClient implements UsMarketCalendarLookupP
             return List.of();
         }
 
-        try {
-            URI uri = UriComponentsBuilder.fromUriString(baseUrl)
-                    .path("/api/v1/market-calendar/US")
-                    .queryParam("date", baseDate)
-                    .build()
-                    .encode()
-                    .toUri();
-            String responseBody = restClient.get()
-                    .uri(uri)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessTokenProvider.getValidAccessToken())
-                    .retrieve()
-                    .body(String.class);
-            return parseSessions(responseBody);
-        } catch (Exception exception) {
-            return List.of();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                return requestSessions(baseDate);
+            } catch (RestClientResponseException ex) {
+                int status = ex.getStatusCode().value();
+                log.warn("미국 캘린더 조회 실패. date={}, status={}", baseDate, status);
+                if (attempt > 0 || (status != 429 && status < 500)) break;
+                try {
+                    Thread.sleep(1500);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            } catch (Exception ex) {
+                log.warn("미국 캘린더 조회 실패. date={}, type={}", baseDate, ex.getClass().getSimpleName());
+                break;
+            }
         }
+        return List.of();
+    }
+
+    private List<UsMarketSession> requestSessions(LocalDate baseDate) {
+        URI uri = UriComponentsBuilder.fromUriString(baseUrl)
+                .path("/api/v1/market-calendar/US")
+                .queryParam("date", baseDate)
+                .build()
+                .encode()
+                .toUri();
+        String responseBody = restClient.get()
+                .uri(uri)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessTokenProvider.getValidAccessToken())
+                .retrieve()
+                .body(String.class);
+        return parseSessions(responseBody);
     }
 
     private List<UsMarketSession> parseSessions(String responseBody) {
@@ -73,6 +94,7 @@ public class TossInvestUsMarketCalendarClient implements UsMarketCalendarLookupP
             addSession(sessions, result.path("nextBusinessDay"));
             return sessions;
         } catch (Exception exception) {
+            log.warn("미국 캘린더 응답 해석 실패. type={}", exception.getClass().getSimpleName());
             return List.of();
         }
     }

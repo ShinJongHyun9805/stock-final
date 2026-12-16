@@ -8,6 +8,7 @@ import com.tf.stock.dao.data_source_default.EtfDao;
 import com.tf.stock.dao.data_source_default.model.entity.collect.CollectExecutionItem;
 import com.tf.stock.dao.data_source_default.model.entity.etf.Etf;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,7 +32,7 @@ public class EtfPriceCollectionItemProcessor {
     /**
      * ETF 수집 item 하나를 처리한다.
      */
-    public void process(Long itemId) {
+    public void process(Long itemId, List<LocalDate> dates) {
         try {
             // item을 RUNNING으로 바꾸는 단계부터 개별 item 처리 범위로 본다.
             CollectExecutionItem item = collectExecutionCommandService.markItemRunning(itemId);
@@ -49,7 +50,13 @@ public class EtfPriceCollectionItemProcessor {
             }
 
             // 조회된 여러 거래일의 종가를 etf_price에 insert/update하고 결과 개수를 받는다.
-            EtfPriceSaveResult saveResult = etfPriceSaveService.saveClosingPrices(etf, lookupResults);
+            EtfPriceSaveResult saveResult;
+            if (dates.isEmpty()) {
+                saveResult = etfPriceSaveService.saveClosingPrices(etf, lookupResults);
+            } else {
+                int end = dates.indexOf(item.getToDate());
+                saveResult = etfPriceSaveService.saveMissing(etf, lookupResults, dates, end - item.getCandleCount() + 1, end);
+            }
             int savedOrUpdatedCount = saveResult.savedCount() + saveResult.updatedCount();
             if (savedOrUpdatedCount == 0) {
                 // 조회는 됐지만 저장/수정이 하나도 안 됐으면 item 전체 실패로 본다.

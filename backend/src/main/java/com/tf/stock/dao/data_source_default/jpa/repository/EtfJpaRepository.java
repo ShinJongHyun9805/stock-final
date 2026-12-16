@@ -1,5 +1,6 @@
 package com.tf.stock.dao.data_source_default.jpa.repository;
 
+import com.tf.stock.dao.data_source_default.EtfStockView;
 import com.tf.stock.dao.data_source_default.model.entity.etf.Etf;
 import java.util.List;
 import java.util.Optional;
@@ -50,4 +51,13 @@ public interface EtfJpaRepository extends JpaRepository<Etf, Long> {
      * 특정 카테고리의 활성 ETF를 표시 순서 기준으로 조회한다.
      */
     List<Etf> findAllByCategoryIdAndActiveTrueOrderByDisplayOrderAscTickerAsc(Long categoryId);
+
+    @Query("""
+            select s.stockSymbol as symbol, t.name as name, s.weight as weight, s.asOfDate as asOfDate
+            from EtfStock s
+            join StockTicker t on t.symbol = s.stockSymbol
+            where s.etfId = :etfId
+            order by s.displayOrder
+            """)
+    List<EtfStockView> findStocks(Long etfId);
 }

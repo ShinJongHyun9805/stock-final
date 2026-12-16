@@ -30,6 +30,19 @@ class CollectExecutionCommandServiceTest {
     @Mock
     private CollectExecutionItemDao collectExecutionItemDao;
 
+    @Mock
+    private EtfRotationHistoryService rotationHistory;
+
+    @Test
+    void recordsOnlyCompletedTradingDate() {
+        var execution = execution(1L, 1);
+        when(collectExecutionDao.findById(1L)).thenReturn(Optional.of(execution));
+        when(collectExecutionItemDao.countByCollectExecutionIdAndStatusIn(any(Long.class), any()))
+                .thenReturn(1L, 0L);
+        service().finishExecution(1L);
+        org.mockito.Mockito.verify(rotationHistory).recordIfAbsent(execution.getToDate());
+    }
+
     @Test
     void markExecutionRunningChangesExecutionStatus() {
         CollectExecution execution = execution(1L, 3);
@@ -55,6 +68,7 @@ class CollectExecutionCommandServiceTest {
 
         service.finishExecution(execution.getId());
 
+        org.mockito.Mockito.verifyNoInteractions(rotationHistory);
         assertThat(execution.getStatus()).isEqualTo(CollectExecutionStatus.PARTIAL_FAILED);
         assertThat(execution.getSuccessCount()).isEqualTo(2);
         assertThat(execution.getFailedCount()).isEqualTo(1);
@@ -106,7 +120,7 @@ class CollectExecutionCommandServiceTest {
     }
 
     private CollectExecutionCommandService service() {
-        return new CollectExecutionCommandService(collectExecutionDao, collectExecutionItemDao);
+        return new CollectExecutionCommandService(rotationHistory, collectExecutionDao, collectExecutionItemDao);
     }
 
     private CollectExecution execution(Long id, int totalCount) {

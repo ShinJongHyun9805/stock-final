@@ -4,6 +4,8 @@ import com.tf.stock.common.exception.NotFoundException;
 import com.tf.stock.common.external.market.UsMarketCalendarLookupPort;
 import com.tf.stock.common.external.market.UsMarketSession;
 import com.tf.stock.common.manager.collect.EtfPriceCollectionWorker;
+import com.tf.stock.common.manager.collect.EtfPricePlanner;
+import com.tf.stock.dao.data_source_default.EtfPriceDao;
 import com.tf.stock.dao.data_source_default.CollectExecutionDao;
 import com.tf.stock.dao.data_source_default.CollectExecutionItemDao;
 import com.tf.stock.dao.data_source_default.EtfCategoryDao;
@@ -57,11 +59,17 @@ class V1AuCollectEtfPricesServiceTest {
     @Mock
     private UsMarketCalendarLookupPort usMarketCalendarLookupPort;
 
+    @Mock
+    private EtfPriceDao prices;
+    @Mock
+    private com.tf.stock.common.manager.collect.EtfRotationHistoryService rotationHistory;
     private V1AuCollectEtfPricesService service;
 
     @BeforeEach
     void setUp() {
         service = new V1AuCollectEtfPricesService(
+                rotationHistory,
+                new EtfPricePlanner(usMarketCalendarLookupPort, prices, org.mockito.Mockito.mock(com.tf.stock.common.external.etf.EtfClosingPriceLookupPort.class)),
                 etfDao,
                 etfCategoryDao,
                 collectExecutionDao,
@@ -93,13 +101,13 @@ class V1AuCollectEtfPricesServiceTest {
         });
         when(collectExecutionItemDao.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        ResCollectEtfPricesPostIndex response = service.postIndex(toDate);
+        ResCollectEtfPricesPostIndex response = service.postIndex(toDate, true);
 
         assertThat(response.executionId()).isEqualTo(100L);
         assertThat(response.toDate()).isEqualTo(toDate);
         assertThat(response.candleCount()).isEqualTo(5);
         assertThat(response.totalCount()).isEqualTo(1);
-        verify(etfPriceCollectionWorker).runAsync(100L);
+        verify(etfPriceCollectionWorker).runAsync(100L, List.of());
 
         ArgumentCaptor<List<CollectExecutionItem>> itemsCaptor = ArgumentCaptor.forClass(List.class);
         verify(collectExecutionItemDao).saveAll(itemsCaptor.capture());
@@ -118,12 +126,12 @@ class V1AuCollectEtfPricesServiceTest {
                 CollectType.ETF_DAILY_PRICE, toDate, 5
         )).thenReturn(Optional.of(existing));
 
-        ResCollectEtfPricesPostIndex response = service.postIndex(toDate);
+        ResCollectEtfPricesPostIndex response = service.postIndex(toDate, true);
 
         assertThat(response.executionId()).isEqualTo(200L);
         assertThat(response.status()).isEqualTo("RUNNING");
         verify(collectExecutionDao, never()).save(any());
-        verify(etfPriceCollectionWorker, never()).runAsync(any());
+        verify(etfPriceCollectionWorker, never()).runAsync(any(), any());
     }
 
     @Test
@@ -145,7 +153,7 @@ class V1AuCollectEtfPricesServiceTest {
         });
         when(collectExecutionItemDao.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        ResCollectEtfPricesPostIndex response = service.postIndex(null);
+        ResCollectEtfPricesPostIndex response = service.postIndex(null, true);
 
         assertThat(response.toDate()).isEqualTo(marketDate);
     }
@@ -160,9 +168,29 @@ class V1AuCollectEtfPricesServiceTest {
         when(etfCategoryDao.findAllActiveOrderByDisplayOrder()).thenReturn(List.of(category(1L, "INNOVATION")));
         when(etfDao.findAllActiveOrderByCategoryAndDisplayOrder()).thenReturn(List.of(etf(10L, 2L, "QQQ")));
 
-        assertThatThrownBy(() -> service.postIndex(toDate))
+        assertThatThrownBy(() -> service.postIndex(toDate, true))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessageContaining("Active ETF not found");
+    }
+
+    @Test
+    void incrementalSkipsWorkerWhenLatestSessionAlreadyStored() {
+        LocalDate date = LocalDate.of(2026, 7, 6);
+        ReflectionTestUtils.setField(service, "candleCount", 1);
+        when(usMarketCalendarLookupPort.findSessions(date)).thenReturn(List.of(
+                new UsMarketSession(date.minusDays(4), OffsetDateTime.now()),
+                new UsMarketSession(date, OffsetDateTime.now())));
+        when(etfCategoryDao.findAllActiveOrderByDisplayOrder()).thenReturn(List.of(category(1L, "INNOVATION")));
+        when(etfDao.findAllActiveOrderByCategoryAndDisplayOrder()).thenReturn(List.of(etf(10L, 1L, "ARKK")));
+        when(prices.findStoredDates(date.minusDays(9), date)).thenReturn(List.of(
+                new EtfPriceDao.StoredDate(10L, date, null)));
+        when(collectExecutionDao.save(any())).thenAnswer(i -> i.getArgument(0));
+        var response = service.postIndex(date, false);
+        assertThat(response.status()).isEqualTo("SUCCESS");
+        verify(rotationHistory).recordIfAbsent(date);
+        assertThat(response.totalCount()).isZero();
+        verify(etfPriceCollectionWorker, never()).runAsync(any(), any());
+        verify(collectExecutionItemDao, never()).saveAll(any());
     }
 
     private CollectExecution execution(Long id, LocalDate toDate, int totalCount) {

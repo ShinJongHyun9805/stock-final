@@ -58,7 +58,7 @@ public class TossInvestClosingPriceClient implements EtfClosingPriceLookupPort, 
     }
 
     /**
-     * 토스 캔들 차트 API에서 기준일 이하의 최근 일봉 종가와 거래량을 여러 건 조회한다.
+     * 토스 캔들 차트 API에서 기준일 이하의 최근 일봉 OHLCV을 여러 건 조회한다.
      */
     @Override
     public List<EtfClosingPriceLookupResult> findRecentDailyClosingPrices(
@@ -90,7 +90,11 @@ public class TossInvestClosingPriceClient implements EtfClosingPriceLookupPort, 
             LocalDate tradeDate = tradeDateOrNull(candle.path("timestamp").asString());
             if (closePrice != null && volume != null && tradeDate != null && !isAfterToDate(tradeDate, toDate)) {
                 results.add(new EtfClosingPriceLookupResult(
-                        symbol, tradeDate, closePrice, volume, candle.path("currency").asString()
+                        symbol, tradeDate,
+                        decimalOrNull(candle.path("openPrice").asString()),
+                        decimalOrNull(candle.path("highPrice").asString()),
+                        decimalOrNull(candle.path("lowPrice").asString()),
+                        closePrice, volume, candle.path("currency").asString()
                 ));
             }
         }

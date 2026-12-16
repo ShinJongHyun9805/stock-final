@@ -7,7 +7,8 @@ import { ApiError } from "@/src/shared/api/client";
 
 interface AuthContextValue {
   user: AuthUser | null;
-  loading: boolean;
+  checkingSession: boolean;
+  loggingIn: boolean;
   errorMessage: string | null;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -17,7 +18,8 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [loggingIn, setLoggingIn] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -36,7 +38,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       })
       .finally(() => {
         if (!ignore) {
-          setLoading(false);
+          setCheckingSession(false);
         }
       });
 
@@ -46,32 +48,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = useCallback(async (username: string, password: string) => {
-    setLoading(true);
+    setLoggingIn(true);
     setErrorMessage(null);
     try {
       setUser(await requestLogin({ username, password }));
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "로그인에 실패했습니다.");
-      throw error;
     } finally {
-      setLoading(false);
+      setLoggingIn(false);
     }
   }, []);
 
   const logout = useCallback(async () => {
-    setLoading(true);
     setErrorMessage(null);
-    try {
-      await requestLogout();
-      setUser(null);
-    } finally {
-      setLoading(false);
-    }
+    await requestLogout();
+    setUser(null);
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, loading, errorMessage, login, logout }),
-    [user, loading, errorMessage, login, logout],
+    () => ({ user, checkingSession, loggingIn, errorMessage, login, logout }),
+    [user, checkingSession, loggingIn, errorMessage, login, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

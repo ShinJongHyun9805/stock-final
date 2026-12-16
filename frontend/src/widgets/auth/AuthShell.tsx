@@ -17,7 +17,7 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
 }
 
 function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, checkingSession } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
   const adminOnlyPath = adminOnlyPaths.some((path) => pathname === path || pathname.startsWith(path + "/"));
@@ -28,7 +28,7 @@ function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
     }
   }, [adminOnlyPath, router, user]);
 
-  if (loading && user == null) {
+  if (checkingSession) {
     return (
       <main className="min-h-screen w-full bg-[#0a0a0a] flex items-center justify-center text-sm text-gray-500">
         로그인 상태를 확인하는 중입니다.
@@ -56,7 +56,7 @@ function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
       <Sidebar />
-      <main className="flex-1 ml-52 min-h-screen">
+      <main className="min-w-0 flex-1 ml-52 min-h-screen">
         {children}
       </main>
     </>

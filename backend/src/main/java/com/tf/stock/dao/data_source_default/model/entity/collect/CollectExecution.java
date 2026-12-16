@@ -120,7 +120,7 @@ public class CollectExecution extends BaseTimeEntity {
             this.status = CollectExecutionStatus.FAILED;
         } else if (failedCount > 0) {
             this.status = CollectExecutionStatus.PARTIAL_FAILED;
-        } else if (successCount > 0) {
+        } else if (successCount > 0 || totalCount == 0) {
             this.status = CollectExecutionStatus.SUCCESS;
         } else {
             this.status = CollectExecutionStatus.FAILED;

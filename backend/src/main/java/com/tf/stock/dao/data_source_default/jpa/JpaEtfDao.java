@@ -1,5 +1,6 @@
 package com.tf.stock.dao.data_source_default.jpa;
 
+import com.tf.stock.dao.data_source_default.EtfStockView;
 import com.tf.stock.dao.data_source_default.EtfDao;
 import com.tf.stock.dao.data_source_default.jpa.repository.EtfJpaRepository;
 import com.tf.stock.dao.data_source_default.model.entity.etf.Etf;
@@ -92,5 +93,10 @@ public class JpaEtfDao implements EtfDao {
     @Override
     public Etf save(Etf etf) {
         return etfJpaRepository.save(etf);
+    }
+
+    @Override
+    public List<EtfStockView> findStocks(Long etfId) {
+        return etfJpaRepository.findStocks(etfId);
     }
 }

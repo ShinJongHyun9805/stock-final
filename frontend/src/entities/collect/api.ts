@@ -5,8 +5,11 @@ import type {
   CollectExecutionStartResponse,
 } from "@/src/entities/collect/model";
 
-export function startEtfPriceCollection(toDate?: string): Promise<CollectExecutionStartResponse> {
-  const query = toDate ? `?toDate=${encodeURIComponent(toDate)}` : "";
+export function startEtfPriceCollection(toDate?: string, full = false): Promise<CollectExecutionStartResponse> {
+  const params = new URLSearchParams();
+  if (toDate) params.set("toDate", toDate);
+  if (full) params.set("full", "true");
+  const query = params.size ? `?${params}` : "";
   return apiFetch<CollectExecutionStartResponse>(`/api/v1/collect/etf-prices${query}`, {
     method: "POST",
   });

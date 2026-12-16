@@ -50,6 +50,7 @@ export function analyzeRsiPivots(
     (!display.endedAt || display.endedAt.index === last) ? trendValue(display, last) : null;
   const confirmedBreakout = resistance.archived.find(({ state }) => state === "BREAKOUT_CONFIRMED");
   const stochasticLine = display?.state === "BREAKOUT_CANDIDATE" ? display : confirmedBreakout;
+  const patterns = bearishPatterns(highs.history, rsiHighs.confirmed, rsiLows.confirmed, bars, values, lastFinalized, settings);
   return {
     symbol, timeframe, asOf: asOf ?? barTime, barTime, barFinalized: last >= 0 && last === lastFinalized,
     rsiPeriod: settings.rsiPeriod, currentRsi, resistanceValue,
@@ -64,7 +65,8 @@ export function analyzeRsiPivots(
     rsiPivots: combinePivots(rsiHighs, rsiLows, start),
     pricePivots: combinePivots(priceHighs, priceLows, start),
     divergenceHistory: [...lows.history, ...highs.history].sort((a, b) => a.confirmedAt.index - b.confirmedAt.index),
-    bearishPatterns: bearishPatterns(highs.history, rsiHighs.confirmed, rsiLows.confirmed, bars, values, lastFinalized, settings),
+    bearishPatterns: patterns,
+    blueSupportRecovery: patterns.find(p => p.recovery?.event.index === lastFinalized)?.recovery,
     divergence: { bullish: !!lows.confirmed, confirmed: bullishSignal(lows.confirmed), candidate: bullishSignal(lows.candidate) },
     bearishDivergence: {
       confirmed: highs.confirmed, candidate: highs.candidate,
@@ -95,7 +97,7 @@ export function toAnalysisBars(candles: readonly DailyCandle[]): AnalysisBar[] {
   return candles.map(({ tradeDate, high, low, close }) => ({ time: candleTime(tradeDate), high, low, close }));
 }
 
-export function calculateWilderRsi(bars: readonly AnalysisBar[], period: number): Sample[] {
+export function calculateWilderRsi(bars: readonly Pick<AnalysisBar, "close">[], period: number): Sample[] {
   let previous = NaN;
   let gain = 0;
   let loss = 0;

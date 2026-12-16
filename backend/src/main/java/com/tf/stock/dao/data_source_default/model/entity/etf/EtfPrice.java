@@ -42,6 +42,22 @@ public class EtfPrice extends BaseTimeEntity {
     @Column(name = "trade_date", nullable = false)
     private LocalDate tradeDate;
 
+    @Column(name = "previous_trade_date")
+    private LocalDate previousTradeDate;
+
+    public void linkPreviousTradeDate(LocalDate date) {
+        previousTradeDate = date;
+    }
+
+    @Column(name = "open_price", precision = 19, scale = 4)
+    private BigDecimal openPrice;
+
+    @Column(name = "high_price", precision = 19, scale = 4)
+    private BigDecimal highPrice;
+
+    @Column(name = "low_price", precision = 19, scale = 4)
+    private BigDecimal lowPrice;
+
     @Column(name = "close_price", nullable = false, precision = 19, scale = 4)
     private BigDecimal closePrice;
 
@@ -49,20 +65,40 @@ public class EtfPrice extends BaseTimeEntity {
     private Long volume;
 
     /**
-     * ETF의 특정 거래일 종가와 거래량을 생성한다.
+     * ETF의 특정 거래일 일봉을 생성한다.
      */
     @Builder
-    public EtfPrice(Long etfId, LocalDate tradeDate, BigDecimal closePrice, Long volume) {
+    public EtfPrice(Long etfId, LocalDate tradeDate, BigDecimal openPrice, BigDecimal highPrice, BigDecimal lowPrice,
+                           BigDecimal closePrice, Long volume) {
         this.etfId = etfId;
         this.tradeDate = tradeDate;
+        this.openPrice = openPrice;
+        this.highPrice = highPrice;
+        this.lowPrice = lowPrice;
         this.closePrice = closePrice;
         this.volume = volume;
     }
 
+    /** 기존 종가·거래량과 전 거래일 연결을 유지한다. */
+    public boolean fillMissingPrices(BigDecimal open, BigDecimal high, BigDecimal low) {
+        BigDecimal o = openPrice == null ? open : openPrice;
+        BigDecimal h = highPrice == null ? high : highPrice;
+        BigDecimal l = lowPrice == null ? low : lowPrice;
+        if (l.compareTo(o.min(closePrice)) > 0 || h.compareTo(o.max(closePrice)) < 0) return false;
+        openPrice = o;
+        highPrice = h;
+        lowPrice = l;
+        return true;
+    }
+
     /**
-     * 같은 거래일의 종가와 거래량을 최신 수집값으로 갱신한다.
+     * 같은 거래일의 일봉을 최신 수집값으로 갱신한다.
      */
-    public void updatePrice(BigDecimal closePrice, Long volume) {
+    public void updatePrice(BigDecimal openPrice, BigDecimal highPrice, BigDecimal lowPrice,
+                           BigDecimal closePrice, Long volume) {
+        this.openPrice = openPrice;
+        this.highPrice = highPrice;
+        this.lowPrice = lowPrice;
         this.closePrice = closePrice;
         this.volume = volume;
     }

@@ -50,4 +50,6 @@ public interface EtfDao {
      * ETF 엔티티를 저장한다.
      */
     Etf save(Etf etf);
+
+    List<EtfStockView> findStocks(Long etfId);
 }

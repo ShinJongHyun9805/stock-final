@@ -1,7 +1,7 @@
 import type { Vela } from "@luxalgo/vela";
 import type { DrawingLabel, DrawingLine, getNativeIndicator, registerNativeIndicator } from "@luxalgo/vela/plugin";
 import { analyzeRsiPivots } from "@/src/entities/dashboard/rsi-pivot/analyze";
-import { RSI_PIVOT_SETTINGS, type DivergenceSignal, type Point, type RsiPivotAnalysis } from "@/src/entities/dashboard/rsi-pivot/model";
+import { RSI_PIVOT_SETTINGS, type DivergenceSignal, type L3Recovery, type Point, type RsiPivotAnalysis } from "@/src/entities/dashboard/rsi-pivot/model";
 import { trendValue } from "@/src/entities/dashboard/rsi-pivot/trendlines";
 
 export const RSI_STUDY_TYPE = "dashboard-rsi";
@@ -178,7 +178,30 @@ function analysisVisuals(analysis: RsiPivotAnalysis, time: number | undefined, i
       color: RSI_COLORS.bearish,
     });
   }
+  for (const pattern of analysis.bearishPatterns) {
+    if (pattern.recovery) drawRecovery(labels, `blue-support-${pattern.highs[0].rsi.time}`, pattern.recovery, true);
+  }
+  if (supportFollowUp?.l3Candidate) {
+    drawRecovery(labels, "support", { l3Candidate: supportFollowUp.l3Candidate, event: supportFollowUp.event });
+  }
   return { lines, labels };
+}
+
+function drawRecovery(labels: DrawingLabel[], id: string, { l3Candidate, event }: L3Recovery, blue = false) {
+  // Keep the low above the nearby break label and the recovery below it.
+  const occupied = blue || labels.some(label => label.x === l3Candidate.time && label.style === "label_up");
+  if (!labels.some(label => label.x === l3Candidate.time && label.text === "L3 후보")) {
+    labels.push({
+      ...anchorLabel(`${id}-l3-candidate`, l3Candidate, "L3 후보", "지지선 일시 이탈 후 복귀한 구간의 RSI 저점"),
+      style: occupied ? "label_down" : "label_up", color: blue ? "#2563eb" : "#0f766e",
+    });
+  }
+  if (!labels.some(label => label.x === event.time && label.text === "진입 검토")) {
+    labels.push({
+      ...anchorLabel(`${id}-l3-recovery`, event, "진입 검토", "마감 RSI가 상승 지지선 위로 복귀"),
+      style: occupied ? "label_up" : "label_down", color: "#047857",
+    });
+  }
 }
 
 function drawBearishPatterns(analysis: RsiPivotAnalysis, lines: DrawingLine[], labels: DrawingLabel[]) {

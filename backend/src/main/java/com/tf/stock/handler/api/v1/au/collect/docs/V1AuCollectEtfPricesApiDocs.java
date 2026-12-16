@@ -11,7 +11,7 @@ import org.springframework.http.ResponseEntity;
 @Tag(name = "ETF 종가 수집")
 public interface V1AuCollectEtfPricesApiDocs {
 
-    @Operation(operationId = "postCollectEtfPricesIndex", summary = "활성 ETF 전체의 일별 가격 수집을 백그라운드로 시작한다.")
+    @Operation(operationId = "postCollectEtfPricesIndex", summary = "ETF 누락 일봉 수집. full=true이면 최근 설정 기간 전체를 재수집한다.")
     @ApiResponse(responseCode = "202", description = "수집 요청 접수", useReturnTypeSchema = true)
-    ResponseEntity<ResCollectEtfPricesPostIndex> postIndex(LocalDate toDate);
+    ResponseEntity<ResCollectEtfPricesPostIndex> postIndex(LocalDate toDate, boolean full);
 }
