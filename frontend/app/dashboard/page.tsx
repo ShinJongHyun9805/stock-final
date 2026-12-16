@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { RefreshCw, Sparkles } from "lucide-react";
 import { getDashboardMarketIndices } from "@/src/entities/dashboard/api";
 import type { MarketIndex } from "@/src/entities/dashboard/model";
@@ -116,7 +116,9 @@ export default function DashboardPage() {
         )}
       </div>
 
-      <StockChartAnalysis />
+      <Suspense fallback={null}>
+        <StockChartAnalysis />
+      </Suspense>
 
       <div className="grid grid-cols-2 gap-4">
         <div className="flex flex-col gap-4">

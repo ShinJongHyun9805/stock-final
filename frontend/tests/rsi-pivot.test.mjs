@@ -425,3 +425,60 @@ test("bearish chart patterns chain shared highs and track the rising intervening
   fallingLows[14] = 30;
   assert.equal(fixture(fallingLows, options).bearishPatterns[0].support, null);
 });
+
+test("L3 recovery separates the lowest closed bar from the review signal and waits for close", () => {
+  const base = [...PATTERN.slice(0, 18), 50, 49, 48];
+  // The rising line is at 45 on bar 21. Bar 22 makes a lower low.
+  const values = [...base, 43.5, 43, 46.5, 49];
+  const pending = fixture(values, { lastFinalized: 23 }).supportFollowUp;
+  assert.equal(pending.state, "BROKEN");
+  assert.equal(pending.l3Candidate, undefined);
+  const recovered = fixture(values).supportFollowUp;
+  assert.equal(recovered.state, "RECOVERED");
+  assert.equal(recovered.event.index, 24);
+  assert.deepEqual(recovered.l3Candidate, { index: 22, time: FROM + 22 * DAY, value: 43 });
+  const touched = fixture([...base, 45, 44, 48]).supportFollowUp;
+  assert.equal(touched.l3Candidate.index, 22);
+  assert.equal(touched.event.index, 23);
+});
+
+test("deep, late and subsequent support recoveries do not count as L3", () => {
+  const base = [...PATTERN.slice(0, 18), 50, 49, 48];
+  for (const tail of [[41.9, 48], [44, 44, 46, 47, 50], [45.1, 48, 44, 45.5, 49.5], [43, 48, 43, 50]]) {
+    const result = fixture([...base, ...tail]).supportFollowUp;
+    assert.equal(result.state, "RECOVERED");
+    assert.equal(result.l3Candidate, undefined);
+  }
+});
+
+test("a new support anchored on the third low does not hide recovery on its confirmation close", () => {
+  const values = [...PATTERN.slice(0, 18), 50, 49, 48, 43.5, 44, 46, 49];
+  const result = fixture(values);
+  assert.equal(result.support.end.index, 21);
+  assert.equal(result.supportFollowUp.l3Candidate.index, 21);
+  assert.equal(result.supportFollowUp.event.index, 24);
+  assert.equal(fixture([...values, 51]).supportFollowUp.event.index, 24);
+});
+
+test("blue L1–L2 support extends through recovery and retains the first signal", () => {
+  const base = [...PATTERN.slice(0, 18), 50, 49, 48];
+  const read = (tail, lastFinalized) =>
+    fixture([...base, ...tail], { highs: BEARISH_HIGHS, lastFinalized }).bearishPatterns[0];
+  const values = [43.5, 43, 46.5, 49];
+  const current = fixture([...base, ...values, 50], { highs: BEARISH_HIGHS, lastFinalized: 24 });
+  assert.equal(current.blueSupportRecovery.event.index, 24);
+  assert.equal(fixture([...base, ...values, 50], { highs: BEARISH_HIGHS }).blueSupportRecovery, undefined);
+  const pending = read(values, 23);
+  assert.equal(pending.support.endedAt.index, 21);
+  assert.equal(pending.supportEnd.index, 23);
+  assert.equal(pending.recovery, undefined);
+  const recovered = read([...values, 50, 40, 53]);
+  assert.equal(recovered.supportEnd.index, 24);
+  assert.equal(recovered.recovery.l3Candidate.index, 22);
+  assert.equal(recovered.recovery.event.index, 24);
+  assert.equal(read([41.9, 48]).recovery, undefined);
+  const late = read([44, 44, 46, 47, 50]);
+  assert.equal(late.supportEnd.index, 24);
+  assert.equal(late.recovery, undefined);
+  assert.equal(read([45.1, 48, 44, 45.5, 49.5]).recovery, undefined);
+});

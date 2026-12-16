@@ -5,6 +5,8 @@ import com.tf.stock.common.exception.NotFoundException;
 import com.tf.stock.common.external.market.UsMarketCalendarLookupPort;
 import com.tf.stock.common.external.market.UsMarketSession;
 import com.tf.stock.common.manager.collect.EtfPriceCollectionWorker;
+import com.tf.stock.common.manager.collect.EtfPricePlanner;
+import com.tf.stock.common.manager.collect.EtfRotationHistoryService;
 import com.tf.stock.dao.data_source_default.CollectExecutionDao;
 import com.tf.stock.dao.data_source_default.CollectExecutionItemDao;
 import com.tf.stock.dao.data_source_default.EtfCategoryDao;
@@ -31,6 +33,8 @@ public class V1AuCollectEtfPricesService {
 
     private static final ZoneId NEW_YORK_ZONE = ZoneId.of("America/New_York");
 
+    private final EtfRotationHistoryService rotationHistory;
+    private final EtfPricePlanner planner;
     private final EtfDao etfDao;
     private final EtfCategoryDao etfCategoryDao;
     private final CollectExecutionDao collectExecutionDao;
@@ -49,7 +53,7 @@ public class V1AuCollectEtfPricesService {
      * 요청 일자가 있으면 해당 일자를 기준으로 수집하고, 없으면 최신 완료 미국 정규장 날짜를 자동으로 사용한다.
      * 같은 수집 유형, 기준일, 캔들 개수로 이미 실행 중인 작업이 있으면 새 작업을 만들지 않고 기존 실행 정보를 반환한다.
      */
-    public ResCollectEtfPricesPostIndex postIndex(final LocalDate requestedToDate) {
+    public synchronized ResCollectEtfPricesPostIndex postIndex(final LocalDate requestedToDate, boolean full) {
         // 사용자가 기준일을 지정하지 않은 경우, 데이터가 수집 가능한 가장 최근 미국 장 날짜를 기준일로 삼는다.
         LocalDate toDate = requestedToDate == null ? latestCompletedUsMarketDate() : requestedToDate;
 
@@ -57,42 +61,28 @@ public class V1AuCollectEtfPricesService {
         return collectExecutionDao.findRunningByCollectTypeAndToDateAndCandleCount(CollectType.ETF_DAILY_PRICE, toDate, candleCount)
                 .map(ResCollectEtfPricesPostIndex::from)
                 // 실행 중인 작업이 없을 때만 새 수집 실행을 만들고 비동기 처리를 시작한다.
-                .orElseGet(() -> startNewExecution(toDate));
+                .orElseGet(() -> startNewExecution(toDate, full));
     }
 
-    private ResCollectEtfPricesPostIndex startNewExecution(final LocalDate toDate) {
-        // 수집 실행과 실행 대상 ETF 항목들을 먼저 DB에 저장한다.
-        CollectExecution execution = createExecution(toDate);
-
-        // 저장된 실행 ID를 기준으로 실제 가격 수집 작업을 백그라운드에서 처리한다.
-        etfPriceCollectionWorker.runAsync(execution.getId());
-
-        // API 호출자는 비동기 작업 완료를 기다리지 않고 생성된 실행 정보를 바로 받는다.
-        return ResCollectEtfPricesPostIndex.from(execution);
-    }
-
-    private CollectExecution createExecution(final LocalDate toDate) {
-        // 활성 카테고리에 속한 활성 ETF만 이번 수집 실행의 대상으로 삼는다.
+    private ResCollectEtfPricesPostIndex startNewExecution(LocalDate toDate, boolean full) {
         List<Etf> etfs = findCollectionTargetEtfs();
+        if (etfs.isEmpty()) throw new NotFoundException("Active ETF not found");
 
-        // 수집 대상이 없으면 실행을 만들 수 없으므로 명시적으로 예외를 발생시킨다.
-        if (etfs.isEmpty()) {
-            throw new NotFoundException("Active ETF not found");
+        var plan = planner.plan(etfs, toDate, candleCount, full);
+        var pending = CollectExecution.create(CollectType.ETF_DAILY_PRICE, toDate, candleCount, plan.ranges().size());
+        if (plan.ranges().isEmpty()) {
+            rotationHistory.recordIfAbsent(toDate);
+            pending.markRunning();
+            pending.complete(0, 0);
+            return ResCollectEtfPricesPostIndex.from(collectExecutionDao.save(pending));
         }
-
-        // 전체 수집 실행의 메타 정보를 저장한다. totalCount에는 실제 수집 대상 ETF 개수를 넣는다.
-        CollectExecution execution = collectExecutionDao.save(
-                CollectExecution.create(CollectType.ETF_DAILY_PRICE, toDate, candleCount, etfs.size())
-        );
-
-        // ETF별 개별 수집 항목을 만들어 실행 단위와 연결한다.
-        List<CollectExecutionItem> items = etfs.stream()
-                .map(etf -> CollectExecutionItem.create(execution, etf, toDate, candleCount))
-                .toList();
-
-        // 워커가 항목별 처리 상태를 추적할 수 있도록 수집 항목들을 한 번에 저장한다.
-        collectExecutionItemDao.saveAll(items);
-        return execution;
+        CollectExecution execution = collectExecutionDao.save(pending);
+        // 한 ETF에 불연속 누락이 있으면 구간마다 별도 요청과 재시도 이력을 남긴다.
+        collectExecutionItemDao.saveAll(plan.ranges().stream()
+                .map(r -> CollectExecutionItem.create(execution, r.etf(), r.end(), r.count()))
+                .toList());
+        etfPriceCollectionWorker.runAsync(execution.getId(), plan.dates());
+        return ResCollectEtfPricesPostIndex.from(execution);
     }
 
     private List<Etf> findCollectionTargetEtfs() {

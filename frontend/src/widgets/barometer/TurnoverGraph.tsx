@@ -259,7 +259,7 @@ export function TurnoverGraph({ nodes, arrow, selected, onSelect, onOpenTicker }
       const color = palette(node.changeRate);
       return <g key={node.id} {...controls(node)}
         ref={el => { if (el) elements.current.set(node.id, el); else elements.current.delete(node.id); }}>
-        <title>{node.name} · 등락률 {rate(node.changeRate)} · 더블클릭하면 바로미터2에서 보기</title>
+        <title>{node.name} · 등락률 {rate(node.changeRate)} · 더블클릭하면 ETF 시세 추이에서 보기</title>
         <circle r={radius} fill={color.fill} stroke={selected === node.id ? "#fff" : color.edge} strokeWidth={selected === node.id ? 2.5 : 1.3} />
         <text textAnchor="middle" pointerEvents="none" y={-2} fill="#f2f4f7" fontSize={11} fontWeight={650}>{node.label}</text>
         <text textAnchor="middle" pointerEvents="none" y={12} fill={color.edge} fontSize={10}>{rate(node.changeRate)}</text>

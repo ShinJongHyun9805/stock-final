@@ -21,6 +21,8 @@ export const RSI_PIVOT_SETTINGS = {
   approachDistance: 3,
   breakoutDistance: 1,
   breakoutConfirmationBars: 0,
+  maxL3BreakDepth: 3,
+  maxL3RecoveryBars: 3,
   pairingTolerance: 3,
   minRsiDrop: 2,
   minPriceRise: 0.005,
@@ -84,6 +86,7 @@ export interface Trendline {
 
 export interface SupportFollowUp {
   line: Trendline;
+  l3Candidate?: Point;
   state: "TOUCH" | "REBOUNDED" | "BROKEN" | "RECOVERED";
   event: Point;
   finalized: boolean;
@@ -125,11 +128,17 @@ export interface ConfirmedDivergence extends DivergenceSignal {
   confirmedAt: Point;
 }
 
+export interface L3Recovery {
+  l3Candidate: Point;
+  event: Point;
+}
+
 export interface BearishPattern {
   highs: PivotPair[];
   firstLow: Pivot | null;
   support: Trendline | null;
   supportEnd: Point | null;
+  recovery?: L3Recovery;
 }
 
 export interface BreakdownFollowUp {
@@ -164,6 +173,7 @@ export interface RsiPivotAnalysis {
   pricePivots: PivotSet;
   divergenceHistory: ConfirmedDivergence[];
   bearishPatterns: BearishPattern[];
+  blueSupportRecovery?: L3Recovery;
   bearishDivergence: {
     confirmed: DivergenceSignal | null;
     candidate: DivergenceSignal | null;

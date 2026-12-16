@@ -16,6 +16,21 @@ public class JpaEtfPriceDao implements EtfPriceDao {
 
     private final EtfPriceJpaRepository etfPriceJpaRepository;
 
+    @Override
+    public List<StoredDate> findIncompleteDates(LocalDate since, LocalDate through) {
+        return etfPriceJpaRepository.findIncompleteDates(since, through);
+    }
+
+    @Override
+    public List<EtfPrice> findByEtfIdAndTradeDateBetween(Long etfId, LocalDate start, LocalDate end) {
+        return etfPriceJpaRepository.findByEtfIdAndTradeDateBetween(etfId, start, end);
+    }
+
+    @Override
+    public List<StoredDate> findStoredDates(LocalDate startDate, LocalDate endDate) {
+        return etfPriceJpaRepository.findAllProjectedByTradeDateBetween(startDate, endDate);
+    }
+
     /**
      * 특정 거래일의 ETF 가격 데이터를 조회한다.
      */
@@ -44,11 +59,11 @@ public class JpaEtfPriceDao implements EtfPriceDao {
      * 저장된 ETF 가격 데이터 중 최근 거래일 목록을 조회한다.
      */
     @Override
-    public List<LocalDate> findRecentTradeDates(int limit) {
+    public List<LocalDate> findRecentTradeDates(LocalDate through, int limit) {
         if (limit <= 0) {
             return List.of();
         }
-        return etfPriceJpaRepository.findRecentTradeDates(PageRequest.of(0, limit))
+        return etfPriceJpaRepository.findRecentTradeDates(through, PageRequest.of(0, limit))
                 .stream()
                 .sorted()
                 .toList();

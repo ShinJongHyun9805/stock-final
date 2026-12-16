@@ -28,8 +28,9 @@ public class V1AuCollectEtfPricesController implements V1AuCollectEtfPricesApiDo
     public ResponseEntity<ResCollectEtfPricesPostIndex> postIndex(
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-            final LocalDate toDate
+            final LocalDate toDate,
+            @RequestParam(defaultValue = "false") boolean full
     ) {
-        return ResponseEntity.accepted().body(etfPriceCollectionStartService.postIndex(toDate));
+        return ResponseEntity.accepted().body(etfPriceCollectionStartService.postIndex(toDate, full));
     }
 }

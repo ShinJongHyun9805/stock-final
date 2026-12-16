@@ -1,4 +1,4 @@
-export type BarometerPeriod = "REALTIME" | "DAILY" | "WEEKLY";
+export type BarometerPeriod = "DAILY" | "WEEKLY";
 
 export interface EtfBarometerItem {
   etfId: number;
@@ -55,7 +55,13 @@ export interface EtfBarometerView {
   tradeDate: string | null;
   startDate: string | null;
   endDate: string | null;
-  snapshotAt: string | null;
   tradeDates?: string[];
   groups: EtfBarometerViewGroup[];
+}
+
+export interface EtfStock {
+  symbol: string;
+  name: string;
+  weight: number | null;
+  asOfDate: string;
 }

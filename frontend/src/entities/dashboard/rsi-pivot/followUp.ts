@@ -1,16 +1,47 @@
 import {
   SHORT_STOCHASTIC_PERIODS,
-  type AnalysisBar, type BreakdownFollowUp, type BreakoutFollowUp, type BreakoutStochastic, type Point,
+  type AnalysisBar, type L3Recovery, type BreakdownFollowUp, type BreakoutFollowUp, type BreakoutStochastic, type Point,
   type RsiPivotSettings, type Sample, type SupportFollowUp, type Trendline,
 } from "./model";
 import { trendValue } from "./trendlines";
 
-type TrackingSettings = Pick<RsiPivotSettings, "touchTolerance" | "breakoutDistance" | "minGap">;
+type TrackingSettings = Pick<RsiPivotSettings, "touchTolerance" | "breakoutDistance" | "minGap" |
+  "maxL3BreakDepth" | "maxL3RecoveryBars">;
+
+// Only the first break of the third visit can qualify. The low is known as a
+// recovery candidate on the recovery close, never on the earlier low itself.
+export function trackThirdLow(
+  bars: readonly AnalysisBar[], rsi: readonly Sample[], line: Trendline,
+  lastFinalized: number, settings: TrackingSettings,
+): { through: number; recovery?: L3Recovery } | undefined {
+  const broken = line.endedAt;
+  if (!broken || broken.index - line.end.index < settings.minGap || line.touches.length > 3) return;
+
+  const third = line.touches[2];
+  if (third && third.lastIndex < broken.index - 1) return;
+  const start = third?.index ?? broken.index;
+  const before = distanceFromLine(line, rsi[start - 1], start - 1);
+  if (before === null || before <= settings.touchTolerance) return;
+
+  let low = broken;
+  const through = Math.min(lastFinalized, broken.index + settings.maxL3RecoveryBars);
+  for (let i = start; i <= through; i++) {
+    const value = rsi[i];
+    const distance = distanceFromLine(line, value, i);
+    if (value == null || distance === null || distance < -settings.maxL3BreakDepth) return;
+    if (i > broken.index && distance >= settings.breakoutDistance) {
+      return { through: i, recovery: { l3Candidate: low, event: { index: i, time: bars[i].time, value } } };
+    }
+    if (value < low.value) low = { index: i, time: bars[i].time, value };
+  }
+  return { through };
+}
 
 export function followSupport(
   bars: readonly AnalysisBar[], rsi: readonly Sample[], active: Trendline | null, archived: readonly Trendline[],
-  lastFinalized: number, { touchTolerance, breakoutDistance, minGap }: TrackingSettings,
+  lastFinalized: number, settings: TrackingSettings,
 ): SupportFollowUp | null {
+  const { touchTolerance } = settings;
   const broken = archived.find((line) => {
     const end = line.endedAt;
     if (!end) return false;
@@ -18,10 +49,21 @@ export function followSupport(
     return distance !== null && (line.state === "BREAKOUT_CONFIRMED" || distance < -touchTolerance) &&
       distanceFromLine(line, rsi.at(-1) ?? null, bars.length - 1) !== null;
   });
-  // Keep a broken line available for recovery until a newer support line forms.
-  const line = active && (!broken?.endedAt || active.formedAt.index > broken.endedAt.index) ? active : broken;
-  if (!line) return null;
+  if (active && (!broken?.endedAt || active.formedAt.index > broken.endedAt.index)) {
+    const current = trackSupport(bars, rsi, active, lastFinalized, settings);
+    if (current || !broken?.endedAt || active.end.index < broken.endedAt.index) return current;
+    // The recovery low can itself anchor a new line on the recovery close.
+    const previous = trackSupport(bars, rsi, broken, lastFinalized, settings);
+    return previous?.l3Candidate?.index === active.end.index ? previous : null;
+  }
+  return broken ? trackSupport(bars, rsi, broken, lastFinalized, settings) : null;
+}
 
+function trackSupport(
+  bars: readonly AnalysisBar[], rsi: readonly Sample[], line: Trendline,
+  lastFinalized: number, settings: TrackingSettings,
+): SupportFollowUp | null {
+  const { touchTolerance, breakoutDistance, minGap } = settings;
   const recordedTouches = new Set(line.touches.slice(2).map(({ index }) => index));
   let lastTouch = line.end.index;
   let previousDistance = distanceFromLine(line, rsi[line.formedAt.index], line.formedAt.index);
@@ -41,7 +83,12 @@ export function followSupport(
     if (finalized && (distance < -touchTolerance || line.endedAt?.index === index)) {
       if (followUp?.state !== "BROKEN") followUp = { line, state: "BROKEN", event, finalized };
     } else if (followUp?.state === "BROKEN") {
-      if (finalized && distance >= breakoutDistance) followUp = { line, state: "RECOVERED", event, finalized };
+      if (finalized && distance >= breakoutDistance) {
+        const l3Candidate: Point | undefined = line.endedAt?.index === followUp.event.index
+          ? trackThirdLow(bars, rsi, line, index, settings)?.recovery?.l3Candidate
+          : undefined;
+        followUp = { line, state: "RECOVERED", event, finalized, l3Candidate };
+      }
     } else if (touched) {
       lastTouch = index;
       followUp = { line, state: "TOUCH", event, finalized };

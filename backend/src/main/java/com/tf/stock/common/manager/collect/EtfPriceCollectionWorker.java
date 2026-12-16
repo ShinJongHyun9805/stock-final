@@ -3,6 +3,7 @@ package com.tf.stock.common.manager.collect;
 import com.tf.stock.dao.data_source_default.CollectExecutionItemDao;
 import com.tf.stock.dao.data_source_default.model.entity.collect.CollectExecutionItem;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
@@ -32,7 +33,7 @@ public class EtfPriceCollectionWorker {
      * 수집 실행 item을 백그라운드에서 순차 처리한다.
      */
     @Async("etfPriceCollectionExecutor")
-    public void runAsync(Long executionId) {
+    public void runAsync(Long executionId, List<LocalDate> dates) {
         try {
             // 실행 레코드를 RUNNING 상태로 바꿔 외부에서 진행 중인 작업으로 조회될 수 있게 한다.
             collectExecutionCommandService.markExecutionRunning(executionId);
@@ -45,7 +46,7 @@ public class EtfPriceCollectionWorker {
 
             // Toss candles API는 429가 쉽게 발생할 수 있어 한 종목씩 처리한다.
             for (int index = 0; index < itemIds.size(); index++) {
-                itemProcessor.process(itemIds.get(index));
+                itemProcessor.process(itemIds.get(index), dates);
 
                 // item 하나가 끝날 때마다 중간 집계를 저장해 프론트 폴링 화면에 진행 숫자를 보여준다.
                 collectExecutionCommandService.refreshExecutionProgress(executionId);

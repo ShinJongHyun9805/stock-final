@@ -4,6 +4,7 @@ import com.tf.stock.common.external.etf.EtfClosingPriceLookupResult;
 import com.tf.stock.dao.data_source_default.EtfPriceDao;
 import com.tf.stock.dao.data_source_default.model.entity.etf.Etf;
 import com.tf.stock.dao.data_source_default.model.entity.etf.EtfPrice;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +18,7 @@ public class EtfPriceSaveService {
     private final EtfPriceDao etfPriceDao;
 
     /**
-     * ETF의 최근 종가와 거래량을 짧은 트랜잭션으로 저장한다.
+     * ETF의 최근 일봉을 짧은 트랜잭션으로 저장한다.
      */
     @Transactional
     public String saveLatestClosingPrice(Etf etf, EtfClosingPriceLookupResult lookupResult) {
@@ -39,7 +40,7 @@ public class EtfPriceSaveService {
     }
 
     /**
-     * ETF의 여러 거래일 종가와 거래량을 하나의 짧은 트랜잭션으로 저장한다.
+     * ETF의 여러 거래일 일봉을 하나의 짧은 트랜잭션으로 저장한다.
      */
     @Transactional
     public EtfPriceSaveResult saveClosingPrices(Etf etf, List<EtfClosingPriceLookupResult> lookupResults) {
@@ -52,9 +53,11 @@ public class EtfPriceSaveService {
         int updatedCount = 0;
         int failedCount = 0;
 
+        LocalDate previous = null;
         for (EtfClosingPriceLookupResult lookupResult : lookupResults) {
             // 저장 필수값이 빠진 candle은 DB 저장을 시도하지 않고 실패 개수만 올린다.
             if (!isSavable(lookupResult)) {
+                previous = null;
                 failedCount++;
                 continue;
             }
@@ -69,6 +72,10 @@ public class EtfPriceSaveService {
                     .orElseGet(() -> createPrice(etf, lookupResult));
 
             // JPA save를 통해 신규/수정 엔티티를 영속화한다.
+            if (previous != null && previous.isBefore(lookupResult.tradeDate())) {
+                etfPrice.linkPreviousTradeDate(previous);
+            }
+            previous = lookupResult.tradeDate();
             etfPriceDao.save(etfPrice);
 
             // 저장 결과 응답에 사용할 insert/update 카운트를 구분해서 올린다.
@@ -82,15 +89,59 @@ public class EtfPriceSaveService {
         return new EtfPriceSaveResult(savedCount, updatedCount, failedCount);
     }
 
+    /** 응답에 요청 범위 밖의 과거 일봉이 섞여도 기존 가격을 덮어쓰지 않는다. */
+    @Transactional
+    public EtfPriceSaveResult saveMissing(Etf etf, List<EtfClosingPriceLookupResult> results,
+                                           List<LocalDate> dates, int start, int end) {
+        var byDate = new java.util.HashMap<LocalDate, EtfClosingPriceLookupResult>();
+        for (var result : results) {
+            if (isSavable(result)) byDate.put(result.tradeDate(), result);
+        }
+        var existing = new java.util.HashMap<LocalDate, EtfPrice>();
+        for (var price : etfPriceDao.findByEtfIdAndTradeDateBetween(etf.getId(), dates.get(start), dates.get(end))) {
+            existing.put(price.getTradeDate(), price);
+        }
+        int updated = 0;
+        boolean insertedEnd = false;
+        int saved = 0;
+        for (int i = start; i <= end; i++) {
+            var result = byDate.get(dates.get(i));
+            if (result == null) continue;
+            EtfPrice stored = existing.get(result.tradeDate());
+            if (stored != null) {
+                // 조회된 엔티티는 트랜잭션 종료 시 변경 감지로 갱신한다.
+                if (stored.fillMissingPrices(result.openPrice(), result.highPrice(), result.lowPrice())) updated++;
+                continue;
+            }
+            if (i == 0) continue; // 과거 보완 대상이 수집 도중 삭제된 경우
+            EtfPrice price = createPrice(etf, result);
+            insertedEnd = i == end;
+            price.linkPreviousTradeDate(dates.get(i - 1));
+            etfPriceDao.save(price);
+            saved++;
+        }
+        // 중간 누락을 보충하면 이미 저장되어 있던 다음 일봉의 연결도 복구한다.
+        if (insertedEnd && end + 1 < dates.size()) {
+            etfPriceDao.findByEtfIdAndTradeDate(etf.getId(), dates.get(end + 1))
+                    .filter(next -> !dates.get(end).equals(next.getPreviousTradeDate()))
+                    .ifPresent(next -> next.linkPreviousTradeDate(dates.get(end)));
+        }
+        return new EtfPriceSaveResult(saved, updated, end - start + 1 - saved - updated);
+    }
+
     /**
      * etf_price 저장에 필요한 필수값이 모두 있는지 확인한다.
      */
     private boolean isSavable(EtfClosingPriceLookupResult lookupResult) {
-        // tradeDate, closePrice, volume은 etf_price 테이블의 필수 컬럼이다.
+        // 불완전하거나 고저가 범위가 잘못된 봉은 다음 수집에서 재시도한다.
         return lookupResult != null
                 && lookupResult.tradeDate() != null
                 && lookupResult.closePrice() != null
-                && lookupResult.volume() != null;
+                && lookupResult.volume() != null && lookupResult.volume() >= 0
+                && lookupResult.openPrice() != null && lookupResult.highPrice() != null
+                && lookupResult.lowPrice() != null && lookupResult.lowPrice().signum() > 0
+                && lookupResult.lowPrice().compareTo(lookupResult.openPrice().min(lookupResult.closePrice())) <= 0
+                && lookupResult.highPrice().compareTo(lookupResult.openPrice().max(lookupResult.closePrice())) >= 0;
     }
 
     /**
@@ -98,7 +149,8 @@ public class EtfPriceSaveService {
      */
     private EtfPrice updateExistingPrice(EtfPrice etfPrice, EtfClosingPriceLookupResult lookupResult) {
         // 동일 거래일 데이터는 최신 수집 결과로 덮어쓴다.
-        etfPrice.updatePrice(lookupResult.closePrice(), lookupResult.volume());
+        etfPrice.updatePrice(lookupResult.openPrice(), lookupResult.highPrice(), lookupResult.lowPrice(),
+                lookupResult.closePrice(), lookupResult.volume());
         return etfPrice;
     }
 
@@ -110,6 +162,9 @@ public class EtfPriceSaveService {
         return EtfPrice.builder()
                 .etfId(etf.getId())
                 .tradeDate(lookupResult.tradeDate())
+                .openPrice(lookupResult.openPrice())
+                .highPrice(lookupResult.highPrice())
+                .lowPrice(lookupResult.lowPrice())
                 .closePrice(lookupResult.closePrice())
                 .volume(lookupResult.volume())
                 .build();

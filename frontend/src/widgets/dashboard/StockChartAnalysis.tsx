@@ -1,10 +1,12 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { BarChart3, ChevronDown, ChevronLeft, ChevronRight, Search, Trash2 } from "lucide-react";
 import { useAuth } from "@/src/entities/auth/AuthContext";
 import { getDailyCandles, getStockName, searchStockTickers } from "@/src/entities/dashboard/api";
 import type { DailyCandle, StockTickerMatch } from "@/src/entities/dashboard/model";
+import { selectChart, SYMBOL_PATTERN, type ChartPages } from "@/src/entities/dashboard/chart-pages";
 import { RsiPivotScanner } from "./RsiPivotScanner";
 import { StockChartWorkspace } from "./StockChartWorkspace";
 
@@ -13,29 +15,26 @@ interface Market {
   revision: number;
 }
 
-interface ChartPages {
-  symbols: string[];
-  names: Record<string, string>;
-  index: number;
-}
-
 interface CandleRequest {
   controller: AbortController;
   result: Promise<void>;
 }
 
 const PAGE_BUTTON = "grid size-8 place-items-center rounded-md border border-[#353535] bg-[#181818] text-gray-200 hover:border-emerald-600 disabled:opacity-40";
-const SYMBOL_PATTERN = /^[A-Z0-9][A-Z0-9.-]{0,19}$/;
-
 export function StockChartAnalysis() {
   const { user } = useAuth();
-  return user ? <StockChartAnalysisPanel key={user.id} userId={user.id} /> : null;
+  const ticker = useSearchParams().get("ticker")?.trim().toUpperCase() ?? "";
+  const initialTicker = SYMBOL_PATTERN.test(ticker) ? ticker : "";
+  return user ? <StockChartAnalysisPanel key={`${user.id}:${initialTicker}`} userId={user.id} initialTicker={initialTicker} /> : null;
 }
 
-function StockChartAnalysisPanel({ userId }: { userId: number }) {
+function StockChartAnalysisPanel({ userId, initialTicker }: { userId: number; initialTicker: string }) {
   const storageKey = `stock:dashboard:chart-symbols:v1:${userId}`;
   const [symbol, setSymbol] = useState("");
-  const [pages, setPages] = useState(() => readChartPages(storageKey));
+  const [pages, setPages] = useState(() => {
+    const saved = readChartPages(storageKey);
+    return initialTicker ? selectChart(saved, initialTicker) : saved;
+  });
   const [markets, setMarkets] = useState(() => new Map<string, Market>());
   const [isLoading, setIsLoading] = useState(false);
   const [choices, setChoices] = useState<{ query: string; matches: StockTickerMatch[] } | null>(null);
@@ -213,14 +212,7 @@ function StockChartAnalysisPanel({ userId }: { userId: number }) {
       if (id !== currentSearch.id) return;
 
       setPageFailure(null);
-      setPages((current) => {
-        const existingIndex = current.symbols.indexOf(ticker);
-        const names = name ? { ...current.names, [ticker]: name } : current.names;
-        if (existingIndex === -1) {
-          return { symbols: [...current.symbols, ticker], names, index: current.symbols.length };
-        }
-        return { ...current, names, index: existingIndex };
-      });
+      setPages(current => selectChart(current, ticker, name));
       setSymbol((current) => current === symbol ? "" : current);
     } catch (cause) {
       if (id === currentSearch.id) setError(lookupErrorMessage(cause));

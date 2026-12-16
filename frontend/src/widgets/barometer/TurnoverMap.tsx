@@ -12,22 +12,20 @@ function signed(n: number) {
   return (n > 0 ? "+" : "") + n.toFixed(2);
 }
 
-function previousWeek(date: string) {
-  const day = new Date(date + "T00:00:00Z");
-  day.setUTCDate(day.getUTCDate() - 7);
-  return day.toISOString().slice(0, 10);
-}
-
-export function TurnoverMap({ data }: { data: EtfBarometerView }) {
+export function TurnoverMap({ data, historical }: { data: EtfBarometerView; historical: boolean }) {
   const router = useRouter();
   const [selected, setSelected] = useState<string>();
+  const weekly = data.period === "WEEKLY";
+  const dates = data.tradeDates ?? [];
+  const ready = dates.length === (weekly ? 10 : 2);
   const map = useMemo(() => buildTurnoverMap(data.groups.flatMap(group => group.items)), [data]);
   const focus = map.nodes.find(n => n.id === selected) ?? map.arrow?.to ?? map.nodes[0];
-  const weekly = data.period === "WEEKLY";
-  const previous = data.tradeDates?.at(-2);
-  const period = weekly && data.startDate && data.endDate
-    ? `${data.startDate} ~ ${data.endDate} · 전주 ${previousWeek(data.startDate)} ~ ${previousWeek(data.endDate)} 대비`
-    : [data.tradeDate, previous && `${previous} 대비`].filter(Boolean).join(" · ");
+  const priceLabel = weekly ? "평균 종가" : "종가";
+  const valueLabel = weekly ? "일평균 거래대금" : "거래대금";
+  const period = weekly
+    ? `직전 5거래일 ${dates[0]} ~ ${dates[4]} 대비 최근 5거래일 ${dates[5]} ~ ${dates[9]}`
+    : `${dates[0]} 대비 ${dates[1]}`;
+  if (!ready) return <p className="text-sm text-gray-400">비교 기간을 확인할 수 없습니다. 백엔드 업데이트 후 다시 조회해 주세요.</p>;
   return <section aria-label="ETF 거래 비중 지도" className="overflow-hidden rounded-xl border border-[#30363c] bg-[#101417]">
     <header className="border-b border-[#2a3035] px-5 py-4">
       <h2 className="flex items-center gap-2 text-base font-semibold text-white"><Network size={18} className="text-[#72d8b9]" /> 전체 거래 비중 지도</h2>
@@ -37,8 +35,9 @@ export function TurnoverMap({ data }: { data: EtfBarometerView }) {
       <strong className="text-sm text-white">{focus.label}{focus.parent && " · " + focus.name}</strong>
       <span>지도 내 비중 {focus.share.toFixed(2)}%</span>
       {focus.parent && <span>그룹 내 비중 {focus.groupShare.toFixed(2)}%</span>}
-      {focus.delta != null && <span>비중 변화 {signed(focus.delta)}%p</span>}
-      {focus.changeRate != null && <span>{focus.parent ? "등락률" : "거래대금 가중 등락률"} {signed(focus.changeRate)}%</span>}
+      {focus.delta != null && <span>{weekly ? "직전 5거래일" : "직전 거래일"} 대비 비중 변화 {signed(focus.delta)}%p</span>}
+      {focus.changeRate != null && <span>{priceLabel} 등락률 {signed(focus.changeRate)}%</span>}
+      {focus.growth != null && <span>{valueLabel} 증감률 {signed(focus.growth)}%</span>}
     </div>}
     {(map.included < map.count || map.unmapped.length > 0) && <div className="space-y-1 border-y border-[#293037] bg-[#14191d] px-5 py-3 text-xs leading-relaxed text-gray-400">
       {map.included < map.count && <p>집계에 필요한 거래대금이 없는 ETF {map.count - map.included}개를 제외했습니다.</p>}
@@ -48,16 +47,15 @@ export function TurnoverMap({ data }: { data: EtfBarometerView }) {
       <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {map.arrow ? <>
-            <span className="text-xs text-gray-400">최대 하락 → 최대 상승</span>
-            <strong className="text-gray-100">{map.arrow.from.name} <span className="text-gray-400">{signed(map.arrow.from.changeRate!)}%</span></strong>
+            <strong>{map.arrow.from.name} <span className="text-[#87adf8]">{priceLabel} {signed(map.arrow.from.changeRate!)}%</span> · {valueLabel} {signed(map.arrow.from.growth!)}%</strong>
             <ArrowRight size={16} className="text-[#65e2bf]" />
-            <strong className="text-gray-100">{map.arrow.to.name} <span className="text-[#65e2bf]">{signed(map.arrow.to.changeRate!)}%</span></strong>
-          </> : <span className="text-xs text-gray-400">상승 그룹과 하락 그룹이 모두 있을 때 화살표를 표시합니다.</span>}
+            <strong>{map.arrow.to.name} <span className="text-[#ee8b90]">{priceLabel} {signed(map.arrow.to.changeRate!)}%</span> · {valueLabel} {signed(map.arrow.to.growth!)}%</strong>
+          </> : <span className="text-xs text-gray-400">하락·상승 양쪽에 {valueLabel}이 증가한 그룹이 있어야 화살표가 표시됩니다.</span>}
         </div>
-        <span className="text-xs text-gray-400">집계 ETF {map.included}/{map.count}</span>
+        <span className="text-xs text-gray-400">비교 ETF {map.included}/{map.count}</span>
       </div>
       <TurnoverGraph nodes={map.nodes} arrow={map.arrow} selected={focus?.id} onSelect={setSelected}
-        onOpenTicker={ticker => router.push(`/barometer2?${new URLSearchParams({ ticker, period: data.period })}`)} />
+        onOpenTicker={ticker => router.push(`/barometer2?${new URLSearchParams({ ticker, ...(historical && data.tradeDate ? { asOf: data.tradeDate } : {}) })}`)} />
     </> : <p className="px-5 py-10 text-center text-sm text-gray-400">지도에 표시할 거래대금이 없습니다.</p>}
   </section>;
 }

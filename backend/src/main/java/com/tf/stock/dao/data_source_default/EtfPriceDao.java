@@ -7,6 +7,14 @@ import java.util.Optional;
 
 public interface EtfPriceDao {
 
+    record StoredDate(Long etfId, LocalDate tradeDate, LocalDate previousTradeDate) {}
+
+    List<StoredDate> findIncompleteDates(LocalDate since, LocalDate through);
+
+    List<EtfPrice> findByEtfIdAndTradeDateBetween(Long etfId, LocalDate start, LocalDate end);
+
+    List<StoredDate> findStoredDates(LocalDate startDate, LocalDate endDate);
+
     /**
      * 특정 거래일의 ETF 가격 데이터를 조회한다.
      */
@@ -25,7 +33,7 @@ public interface EtfPriceDao {
     /**
      * 저장된 ETF 가격 데이터 중 최근 거래일 목록을 조회한다.
      */
-    List<LocalDate> findRecentTradeDates(int limit);
+    List<LocalDate> findRecentTradeDates(LocalDate through, int limit);
 
     /**
      * ETF와 거래일 기준으로 가격 데이터를 조회한다.

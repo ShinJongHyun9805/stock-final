@@ -43,13 +43,13 @@ class EtfPriceCollectionWorkerTest {
 
         when(collectExecutionItemDao.findByCollectExecutionId(1L)).thenReturn(List.of(first, second));
 
-        worker.runAsync(1L);
+        worker.runAsync(1L, List.of());
 
         InOrder inOrder = Mockito.inOrder(collectExecutionCommandService, itemProcessor);
         inOrder.verify(collectExecutionCommandService).markExecutionRunning(1L);
-        inOrder.verify(itemProcessor).process(10L);
+        inOrder.verify(itemProcessor).process(10L, List.of());
         inOrder.verify(collectExecutionCommandService).refreshExecutionProgress(1L);
-        inOrder.verify(itemProcessor).process(11L);
+        inOrder.verify(itemProcessor).process(11L, List.of());
         inOrder.verify(collectExecutionCommandService).refreshExecutionProgress(1L);
         verify(collectExecutionCommandService).finishExecution(1L);
     }
