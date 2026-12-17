@@ -31,7 +31,11 @@ public class EtfRotationHistoryService {
     private final List<Group> groups;
 
     record Group(String name, List<String> tickers) {}
-    record Endpoint(String sector, String tickers, double rate, BigDecimal value, double growth) {}
+    record Endpoint(String sector, String tickers, double rate, BigDecimal value, double growth) {
+        double score() {
+            return Math.abs(rate) * growth;
+        }
+    }
 
     public EtfRotationHistoryService(V1AuBarometerEtfsService barometer, JdbcTemplate jdbc, EtfPriceDao prices) throws IOException {
         this.prices = prices;
@@ -56,7 +60,7 @@ public class EtfRotationHistoryService {
         var items = daily.groups().stream().flatMap(group -> group.items().stream())
                 .collect(Collectors.toMap(item -> item.ticker().trim().toUpperCase(Locale.ROOT), Function.identity()));
         var candidates = groups.stream().map(group -> endpoint(group, items)).filter(Objects::nonNull)
-                .sorted(Comparator.comparingDouble(Endpoint::growth).reversed()
+                .sorted(Comparator.comparingDouble(Endpoint::score).reversed()
                         .thenComparing(Endpoint::sector, Collator.getInstance(Locale.KOREAN))).toList();
         var from = candidates.stream().filter(e -> e.rate() < -EPSILON).findFirst().orElse(null);
         var to = candidates.stream().filter(e -> e.rate() > EPSILON).findFirst().orElse(null);

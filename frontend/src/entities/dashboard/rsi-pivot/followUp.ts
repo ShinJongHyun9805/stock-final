@@ -204,7 +204,7 @@ export function breakoutStochastic(
   return previous === null || value === null ? null : { time, previous, value, finalized: index <= lastFinalized };
 }
 
-function shortStochasticK(bars: readonly AnalysisBar[], index: number): number | null {
+export function shortStochasticK(bars: readonly AnalysisBar[], index: number): number | null {
   const { kLength, kSmoothing } = SHORT_STOCHASTIC_PERIODS;
   if (index < kLength + kSmoothing - 2) return null;
   let total = 0;

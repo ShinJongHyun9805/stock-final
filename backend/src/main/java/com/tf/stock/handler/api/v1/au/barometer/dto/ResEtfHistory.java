@@ -6,5 +6,6 @@ import java.util.List;
 
 public record ResEtfHistory(List<LocalDate> dates, List<Series> series) {
     public record Series(String ticker, List<Bar> bars) {}
-    public record Bar(LocalDate date, LocalDate previousDate, BigDecimal close, long volume) {}
+    public record Bar(LocalDate date, LocalDate previousDate, BigDecimal open, BigDecimal high,
+                      BigDecimal low, BigDecimal close, long volume) {}
 }

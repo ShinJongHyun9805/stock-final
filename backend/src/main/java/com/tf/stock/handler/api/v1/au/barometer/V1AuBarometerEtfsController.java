@@ -1,5 +1,6 @@
 package com.tf.stock.handler.api.v1.au.barometer;
 
+import com.tf.stock.handler.api.v1.au.barometer.dto.ResSpyClose;
 import com.tf.stock.handler.api.v1.au.barometer.dto.ResEtfStock;
 import java.util.List;
 import com.tf.stock.handler.api.v1.au.barometer.dto.ResEtfHistory;
@@ -40,6 +41,12 @@ public class V1AuBarometerEtfsController implements V1AuBarometerEtfsApiDocs {
     @GetMapping("/periods/{period}")
     public ResBarometerEtfsGetPeriodsPath getPeriodsPath(@PathVariable final BarometerPeriod period, @RequestParam(required = false) LocalDate asOf) {
         return etfBarometerService.getPeriodsPath(period, asOf);
+    }
+
+    @Override
+    @GetMapping("/spy")
+    public List<ResSpyClose> getSpy(@RequestParam LocalDate asOf) {
+        return etfBarometerService.getSpy(asOf);
     }
 
     @Override
