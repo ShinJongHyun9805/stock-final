@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.tf.stock.common.external.etf.EtfClosingPriceLookupPort;
+import com.tf.stock.common.external.etf.EtfClosingPriceLookupResult;
 import com.tf.stock.dao.data_source_default.EtfCategoryDao;
 import com.tf.stock.dao.data_source_default.EtfDao;
 import com.tf.stock.dao.data_source_default.EtfPriceDao;
@@ -22,8 +24,45 @@ class BarometerPeriodTest {
     private final EtfDao etfs = mock(EtfDao.class);
     private final EtfCategoryDao categories = mock(EtfCategoryDao.class);
     private final EtfPriceDao prices = mock(EtfPriceDao.class);
+    private final EtfClosingPriceLookupPort spy = mock(EtfClosingPriceLookupPort.class);
     private final V1AuBarometerEtfsService service =
-            new V1AuBarometerEtfsService(etfs, categories, prices);
+            new V1AuBarometerEtfsService(etfs, categories, prices, spy);
+
+    @Test
+    void matchesSpyToStoredEtfDateAndUsesOneTwentySessionReturnWindow() {
+        var date = LocalDate.of(2026, 12, 16);
+        when(prices.findRecentTradeDates(date.plusDays(1), 1)).thenReturn(List.of(date));
+        when(prices.findRecentTradeDates(date, 400)).thenReturn(date.minusDays(199).datesUntil(date.plusDays(1)).toList());
+        var quote = new EtfClosingPriceLookupResult("SPY", date, null, null, null, BigDecimal.TEN, 100L, "USD");
+        when(spy.findRecentDailyClosingPrices("TOSSINVEST", "SPY", date, 21)).thenReturn(List.of(quote));
+        var result = service.getSpy(date.plusDays(1));
+        assertThat(result).hasSize(1);
+        assertThat(result.getFirst().tradeDate()).isEqualTo(date);
+        assertThat(result.getFirst().close()).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void historyIncludesDailyOhlcvForRanking() {
+        var date = LocalDate.of(2026, 12, 16);
+        var etf = mock(Etf.class);
+        var category = mock(EtfCategory.class);
+        when(etf.getId()).thenReturn(1L);
+        when(category.getId()).thenReturn(2L);
+        when(etf.getCategoryId()).thenReturn(2L);
+        when(etfs.findAllActiveOrderByCategoryAndDisplayOrder()).thenReturn(List.of(etf));
+        when(categories.findAllActiveOrderByDisplayOrder()).thenReturn(List.of(category));
+        when(prices.findRecentTradeDates(date, 1)).thenReturn(List.of(date));
+        when(prices.findRecentTradeDates(date, 400)).thenReturn(List.of(date));
+        when(prices.findAllByTradeDateBetween(date, date)).thenReturn(List.of(EtfPrice.builder()
+                .etfId(1L).tradeDate(date).openPrice(BigDecimal.TEN).highPrice(BigDecimal.valueOf(14))
+                .lowPrice(BigDecimal.valueOf(9)).closePrice(BigDecimal.valueOf(12)).volume(500L).build()));
+        var bar = service.getHistory(date).series().getFirst().bars().getFirst();
+        assertThat(bar.open()).isEqualByComparingTo("10");
+        assertThat(bar.high()).isEqualByComparingTo("14");
+        assertThat(bar.low()).isEqualByComparingTo("9");
+        assertThat(bar.close()).isEqualByComparingTo("12");
+        assertThat(bar.volume()).isEqualTo(500);
+    }
 
     @Test
     void comparesTradingSessionsAcrossHolidayAndRejectsUnlinkedGaps() {

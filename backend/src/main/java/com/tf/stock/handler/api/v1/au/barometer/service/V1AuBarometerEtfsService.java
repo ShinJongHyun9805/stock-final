@@ -1,7 +1,10 @@
 package com.tf.stock.handler.api.v1.au.barometer.service;
 
+import com.tf.stock.handler.api.v1.au.barometer.dto.ResSpyClose;
 import com.tf.stock.handler.api.v1.au.barometer.dto.ResEtfStock;
 import com.tf.stock.common.exception.NotFoundException;
+import com.tf.stock.common.external.etf.EtfClosingPriceLookupPort;
+import org.springframework.transaction.annotation.Propagation;
 import com.tf.stock.handler.api.v1.au.barometer.dto.ResEtfHistory;
 import com.tf.stock.dao.data_source_default.EtfCategoryDao;
 import com.tf.stock.dao.data_source_default.EtfDao;
@@ -40,6 +43,19 @@ public class V1AuBarometerEtfsService {
     private final EtfDao etfDao;
     private final EtfCategoryDao etfCategoryDao;
     private final EtfPriceDao etfPriceDao;
+    private final EtfClosingPriceLookupPort benchmarkPrices;
+
+    // 장 마감 직후에도 대시보드의 현지 전날 대신 이미 수집된 ETF 기준일에 맞춘다.
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<ResSpyClose> getSpy(LocalDate asOf) {
+        LocalDate through = effectiveTradeDate(asOf);
+        // 200봉 분석이 가능한 날짜마다 직전 20거래일과 비교하되 토스 요청은 한 번으로 제한한다.
+        int historySize = etfPriceDao.findRecentTradeDates(through, 400).size();
+        if (historySize < 200) return List.of();
+        int count = Math.min(200, historySize - 200 + 21);
+        return benchmarkPrices.findRecentDailyClosingPrices("TOSSINVEST", "SPY", through, count).stream()
+                .map(p -> new ResSpyClose(p.tradeDate(), p.closePrice())).toList();
+    }
 
     /**
      * 저장된 ETF 가격 데이터의 최신 거래일 기준 ETF 바로미터 데이터를 조회한다.
@@ -202,7 +218,8 @@ public class V1AuBarometerEtfsService {
         var prices = etfPriceDao.findAllByTradeDateBetween(dates.getFirst(), through).stream()
                 .sorted(Comparator.comparing(EtfPrice::getTradeDate))
                 .collect(Collectors.groupingBy(EtfPrice::getEtfId, Collectors.mapping(p ->
-                        new ResEtfHistory.Bar(p.getTradeDate(), p.getPreviousTradeDate(), p.getClosePrice(), p.getVolume()), Collectors.toList())));
+                        new ResEtfHistory.Bar(p.getTradeDate(), p.getPreviousTradeDate(), p.getOpenPrice(),
+                                p.getHighPrice(), p.getLowPrice(), p.getClosePrice(), p.getVolume()), Collectors.toList())));
         var categories = etfCategoryDao.findAllActiveOrderByDisplayOrder().stream().map(EtfCategory::getId).collect(Collectors.toSet());
         var series = findActiveEtfs().stream().filter(etf -> categories.contains(etf.getCategoryId()))
                 .map(etf -> new ResEtfHistory.Series(etf.getTicker(), prices.getOrDefault(etf.getId(), List.of()))).toList();

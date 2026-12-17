@@ -1,6 +1,7 @@
 package com.tf.stock.common.manager.collect;
 
 import com.tf.stock.common.external.etf.EtfClosingPriceLookupResult;
+import com.tf.stock.common.exception.InvalidResourceException;
 import com.tf.stock.dao.data_source_default.EtfPriceDao;
 import com.tf.stock.dao.data_source_default.model.entity.etf.Etf;
 import com.tf.stock.dao.data_source_default.model.entity.etf.EtfPrice;
@@ -129,9 +130,40 @@ public class EtfPriceSaveService {
         return new EtfPriceSaveResult(saved, updated, end - start + 1 - saved - updated);
     }
 
-    /**
-     * etf_price 저장에 필요한 필수값이 모두 있는지 확인한다.
-     */
+    /** 과거 일봉 한 페이지를 검증하고 기존 종가·거래량을 유지한 채 이전 거래일을 연결한다. */
+    @Transactional
+    public EtfPriceSaveResult saveHistoryPage(Etf etf, List<EtfClosingPriceLookupResult> page,
+                                               List<LocalDate> dates) {
+        if (page.size() + 1 != dates.size()) throw new InvalidResourceException("일봉 개수 불일치");
+        var stored = new java.util.HashMap<LocalDate, EtfPrice>();
+        for (var row : etfPriceDao.findByEtfIdAndTradeDateBetween(etf.getId(), dates.get(1), dates.getLast())) {
+            stored.put(row.getTradeDate(), row);
+        }
+        var sorted = page.stream().sorted(java.util.Comparator.comparing(EtfClosingPriceLookupResult::tradeDate)).toList();
+        int inserted = 0, repaired = 0;
+        for (int i = 1; i < dates.size(); i++) {
+            var candle = sorted.get(i - 1);
+            if (!isSavable(candle) || !dates.get(i).equals(candle.tradeDate())) {
+                throw new InvalidResourceException("일봉 검증 실패. 해당 구간 저장을 취소했습니다.");
+            }
+            var row = stored.remove(candle.tradeDate());
+            if (row == null) {
+                row = createPrice(etf, candle);
+                row.linkPreviousTradeDate(dates.get(i - 1));
+                etfPriceDao.save(row);
+                inserted++;
+            } else {
+                if (!row.fillMissingPrices(candle.openPrice(), candle.highPrice(), candle.lowPrice())) {
+                    throw new InvalidResourceException("기존 종가와 고저가가 일치하지 않습니다.");
+                }
+                row.linkPreviousTradeDate(dates.get(i - 1));
+                repaired++;
+            }
+        }
+        if (!stored.isEmpty()) throw new InvalidResourceException("기존 거래일과 토스 응답이 다릅니다.");
+        return new EtfPriceSaveResult(inserted, repaired, 0);
+    }
+
     private boolean isSavable(EtfClosingPriceLookupResult lookupResult) {
         // 불완전하거나 고저가 범위가 잘못된 봉은 다음 수집에서 재시도한다.
         return lookupResult != null

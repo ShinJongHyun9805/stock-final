@@ -87,8 +87,11 @@ export function buildTurnoverMap(items: EtfBarometerViewItem[]) {
         changeRate: item.changeRate });
     }
   }
-  const candidates = nodes.filter(node => !node.parent && node.growth != null && node.growth > 1e-9)
-    .sort((a, b) => b.growth! - a.growth! || a.name.localeCompare(b.name, "ko"));
+  const candidates = nodes.flatMap(node =>
+    !node.parent && node.growth != null && node.growth > 1e-9 && node.changeRate != null
+      ? [{ ...node, score: Math.abs(node.changeRate) * node.growth }]
+      : []
+  ).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, "ko"));
   const from = candidates.find(node => (node.changeRate ?? 0) < -1e-9);
   const to = candidates.find(node => (node.changeRate ?? 0) > 1e-9);
   const arrow = from && to ? { from, to } : null;

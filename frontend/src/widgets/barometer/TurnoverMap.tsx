@@ -54,6 +54,9 @@ export function TurnoverMap({ data, historical }: { data: EtfBarometerView; hist
         </div>
         <span className="text-xs text-gray-400">비교 ETF {map.included}/{map.count}</span>
       </div>
+      {map.arrow && <p className="px-5 pt-2 text-xs text-gray-400">
+        {valueLabel}이 증가한 그룹 중 |{priceLabel} 등락률| × {valueLabel} 증가율이 가장 높은 하락 그룹과 상승 그룹을 연결합니다.
+      </p>}
       <TurnoverGraph nodes={map.nodes} arrow={map.arrow} selected={focus?.id} onSelect={setSelected}
         onOpenTicker={ticker => router.push(`/barometer2?${new URLSearchParams({ ticker, ...(historical && data.tradeDate ? { asOf: data.tradeDate } : {}) })}`)} />
     </> : <p className="px-5 py-10 text-center text-sm text-gray-400">지도에 표시할 거래대금이 없습니다.</p>}

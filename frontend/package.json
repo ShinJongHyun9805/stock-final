@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test:fibonacci": "node --test tests/fibonacci.test.mjs",
-    "test:rsi": "node --test tests/rsi-pivot.test.mjs"
+    "test:rsi": "node --test tests/rsi-pivot.test.mjs",
+    "backtest": "node scripts/backtest.mjs"
   },
   "dependencies": {
     "@luxalgo/vela": "0.10.20",

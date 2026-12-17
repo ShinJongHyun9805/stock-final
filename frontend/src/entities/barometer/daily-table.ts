@@ -1,7 +1,11 @@
 import type { EtfBarometerGroup } from "./model";
 import { groupBarometerItems } from "./turnover-map";
 
-interface Bar {
+export interface Bar {
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  volume: number;
   date: string;
   previousDate: string | null;
   close: number;

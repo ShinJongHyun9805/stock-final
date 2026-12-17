@@ -32,7 +32,7 @@ class EtfRotationHistoryServiceTest {
         when(barometer.getPeriodsPath(BarometerPeriod.DAILY, date))
                 .thenReturn(view(item("BOTZ", -1, 200)))
                 .thenReturn(view(item("BOTZ", -1, 200), item("SKYY", 2, 300),
-                        item("XLV", 4, 110), item("XLK", -3, 150)));
+                        item("XLV", 4, 250), item("XLK", -3, 150)));
         service.recordIfAbsent(date.plusDays(1));
         service.recordIfAbsent(date);
         assertThat(jdbc.queryForObject("select count(*) from etf_rotation_history", Integer.class)).isZero();
@@ -41,11 +41,11 @@ class EtfRotationHistoryServiceTest {
         verify(barometer, times(2)).getPeriodsPath(BarometerPeriod.DAILY, date);
         jdbc.queryForObject("select * from etf_rotation_history", (rs, i) -> {
             assertThat(rs.getDate("trade_date").toLocalDate()).isEqualTo(date);
-            assertThat(rs.getString("from_ticker")).isEqualTo("BOTZ");
-            assertThat(rs.getString("to_ticker")).isEqualTo("SKYY");
-            assertThat(rs.getString("from_sector")).isEqualTo("로봇");
-            assertThat(rs.getString("to_sector")).isEqualTo("클라우드");
-            assertThat(rs.getDouble("to_trading_value_growth")).isEqualTo(200);
+            assertThat(rs.getString("from_ticker")).isEqualTo("XLK");
+            assertThat(rs.getString("to_ticker")).isEqualTo("XLV");
+            assertThat(rs.getString("from_sector")).isEqualTo("정보기술");
+            assertThat(rs.getString("to_sector")).isEqualTo("헬스케어");
+            assertThat(rs.getDouble("to_trading_value_growth")).isEqualTo(150);
             return true;
         });
         var next = date.plusDays(1);

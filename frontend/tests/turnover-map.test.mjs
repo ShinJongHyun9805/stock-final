@@ -23,6 +23,17 @@ test("compares the same ETF universe and preserves price labels and draws the se
   assert.deepEqual([map.included, map.count, map.unmapped], [4, 6, ["NEW"]]);
 });
 
+test("rotation ranks both directions by absolute price change times positive turnover growth", () => {
+  const { arrow } = buildTurnoverMap([
+    item("IBIT", 12317, 10000, -3.54), item("XLY", 17161, 10000, -0.29),
+    item("SOXX", 18858, 10000, 6.57), item("XLC", 19395, 10000, 0.73),
+    item("XLK", 10100, 10000, -10), item("XLV", 10100, 10000, 12),
+  ]);
+  assert.deepEqual([arrow.from.name, arrow.to.name], ["디지털자산", "반도체"]);
+  assert.ok(Math.abs(arrow.from.score - 3.54 * 23.17) < 1e-9);
+  assert.ok(Math.abs(arrow.to.score - 6.57 * 88.58) < 1e-9);
+});
+
 test("missing or zero baselines allow current sizes without inventing flows", () => {
   const map = buildTurnoverMap([item("VUG", 60, null), item("JEPQ", 40, 0)]);
   assert.equal(map.arrow, null);

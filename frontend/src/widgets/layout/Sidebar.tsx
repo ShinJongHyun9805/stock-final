@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  Trophy,
+  ChartNoAxesCombined,
   LayoutDashboard,
   BarChart3,
   FolderOpen,
@@ -45,6 +47,19 @@ const fallbackMenus: MenuItem[] = [
     active: true,
   },
   {
+    id: 6,
+    code: "ETF_RANKING",
+    name: "ETF 랭킹",
+    path: "/etf-ranking",
+    iconName: "Trophy",
+    displayOrder: 2,
+    active: true,
+  },
+  {
+    id: 7, code: "BACKTEST", name: "ETF 백테스트", path: "/backtest",
+    iconName: "ChartNoAxesCombined", displayOrder: 2, active: true,
+  },
+  {
     id: 3,
     code: "ETF",
     name: "ETF 관리",
@@ -65,6 +80,8 @@ const fallbackMenus: MenuItem[] = [
 ];
 
 const menuIconMap: Record<string, LucideIcon> = {
+  Trophy,
+  ChartNoAxesCombined,
   LayoutDashboard,
   BarChart3,
   ListOrdered,
