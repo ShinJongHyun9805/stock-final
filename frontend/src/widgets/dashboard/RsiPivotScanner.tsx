@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DailyCandle } from "@/src/entities/dashboard/model";
+import { DASHBOARD_PIVOT_WIDTH, DASHBOARD_RSI_SETTINGS } from "@/src/entities/dashboard/rsi-pivot/model";
 import type { ScanMarket, ScanMessage, ScanResult } from "@/src/entities/dashboard/rsi-pivot/screener";
 import { RSI_STATE_LABELS } from "./RsiPivotReadout";
 
@@ -72,7 +73,7 @@ export function RsiPivotScanner({ markets, names, onOpenChart }: ScannerProps) {
           {loading ? "분석 중…" : "스크리닝 실행"}
         </button>
       </div>
-      <p className="mt-2 text-gray-400">조회한 종목의 마감 일봉으로 분석합니다.</p>
+      <p className="mt-2 text-gray-400">조회한 종목의 마감 일봉 · RSI {DASHBOARD_RSI_SETTINGS.rsiPeriod} · {DASHBOARD_PIVOT_WIDTH}봉 피벗</p>
       {error && <p role="alert" className="mt-2 text-red-300">{error}</p>}
       {result && (
         <div className="mt-3 space-y-2">

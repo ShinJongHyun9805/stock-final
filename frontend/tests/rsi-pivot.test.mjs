@@ -15,7 +15,7 @@ execFileSync(process.execPath, [
   resolve(dirname(fileURLToPath(import.meta.url)), "../src/entities/dashboard/rsi-pivot/screener.ts"),
 ], { stdio: "inherit" });
 const { analyzeRsiPivots, toAnalysisBars, calculateWilderRsi } = (await import(pathToFileURL(join(output, "rsi-pivot/analyze.js")))).default;
-const { RSI_PIVOT_SETTINGS } = (await import(pathToFileURL(join(output, "rsi-pivot/model.js")))).default;
+const { RSI_PIVOT_SETTINGS, DASHBOARD_RSI_SETTINGS } = (await import(pathToFileURL(join(output, "rsi-pivot/model.js")))).default;
 const { scanRsiMarkets } = (await import(pathToFileURL(join(output, "rsi-pivot/screener.js")))).default;
 
 const DAY = 86_400_000;
@@ -357,7 +357,7 @@ test("support breaks use the bearish signal valid on that close, and realized lo
 });
 
 test("the screener includes a bearish-only market and distinguishes provisional from confirmed highs", () => {
-  const values = PATTERN.slice(0, 16);
+  const values = PATTERN.slice(0, 15);
   const candles = wilderFixture(values).map((bar, index) => ({
     ...bar, low: 800, high: index === 19 ? 1210 : index === 27 ? 1250 : 1150,
   }));
@@ -481,4 +481,64 @@ test("blue L1–L2 support extends through recovery and retains the first signal
   assert.equal(late.supportEnd.index, 24);
   assert.equal(late.recovery, undefined);
   assert.equal(read([45.1, 48, 44, 45.5, 49.5]).recovery, undefined);
+});
+
+test("dashboard low confirms only at the second right close, one bar before ETF analysis", () => {
+  const values = [65, 60, 50, 30, 40, 45, 55];
+  const read = (n, lastFinalized = n - 1) =>
+    fixture(values.slice(0, n), { settings: DASHBOARD_RSI_SETTINGS, lastFinalized }).rsiPivots;
+  for (const result of [read(4), read(5), read(6, 4)]) {
+    assert.equal(result.candidates[0].index, 3);
+    assert.equal(result.confirmed.length, 0);
+  }
+  assert.deepEqual(read(6).confirmed[0].confirmedAt, { index: 5, time: FROM + 5 * DAY });
+  assert.equal(fixture(values).rsiPivots.confirmed[0].confirmedAt.index, 6);
+});
+
+test("5-bar lows reject ties and lower replacements, keeping five bars between confirmed lows", () => {
+  const lows = rsi => fixture(rsi, { settings: DASHBOARD_RSI_SETTINGS }).rsiPivots.confirmed
+    .filter(p => p.kind === "low").map(p => p.index);
+  assert.deepEqual(lows([50, 45, 30, 40, 30]), []);
+  assert.deepEqual(lows([50, 45, 30, 40, 25, 35, 40]), [4]);
+  assert.deepEqual(lows([50, 45, 30, 40, 45, 20, 40, 45, 25, 35, 40]), [2, 8]);
+});
+
+test("chart and screener agree when the second price low confirms on the fifth bar", () => {
+  for (const length of [17, 18]) {
+    const candles = wilderFixture(PATTERN.slice(0, length));
+    const chart = analyzeRsiPivots({ symbol: "TEST", bars: toAnalysisBars(candles) }, DASHBOARD_RSI_SETTINGS);
+    const match = scanRsiMarkets([{ symbol: "TEST", candles }]).matches[0];
+    assert.equal(match.divergence, length === 17 ? "candidate" : "confirmed");
+    assert.equal(chart.divergence.bullish, match.divergence === "confirmed");
+    assert.equal(chart.state, match.state);
+  }
+});
+
+test("higher RSI low needs no price drop or two-point minimum and waits for both right bars", () => {
+  const rsi = [50, 40, 30, 40, 50, 45, 38, 30.5, 36, 40];
+  const read = (values, lastFinalized = values.length - 1) =>
+    fixture(values, { settings: DASHBOARD_RSI_SETTINGS, lows: { 2: 90, 7: 100 }, lastFinalized });
+  const early = read(rsi.slice(0, 8));
+  assert.equal(early.higherLow.candidate.first.value, 30);
+  assert.equal(early.higherLow.candidate.second.value, 30.5);
+  assert.equal(early.divergence.candidate, null);
+  assert.equal(read(rsi, 8).higherLow.confirmed, null);
+  assert.equal(read(rsi).higherLow.confirmed.second.confirmedAt.index, 9);
+  assert.equal(read(rsi).higherLow.candidate, null);
+  assert.equal(read(rsi).divergence.confirmed, null);
+  assert.equal(read([...rsi.slice(0, 8), 29]).higherLow.candidate, null);
+  assert.equal(read(rsi.with(7, 30)).higherLow.confirmed, null);
+  assert.equal(read(rsi.with(5, null)).higherLow.confirmed, null);
+});
+
+test("higher low and divergence have independent confirmation and invalidation", () => {
+  const read = n => fixture(PATTERN.slice(0, n), {
+    settings: DASHBOARD_RSI_SETTINGS, lows: { 8: 100, 15: 90, 18: 89 },
+  });
+  assert.equal(read(17).higherLow.confirmed.second.index, 14);
+  assert.equal(read(17).divergence.candidate.second.price.index, 15);
+  assert.equal(read(18).divergence.confirmed.confirmedAt.index, 17);
+  assert.equal(read(19).divergence.invalidatedAt.index, 18);
+  assert.equal(read(19).divergence.confirmed, null);
+  assert.equal(read(19).higherLow.confirmed.second.index, 14);
 });

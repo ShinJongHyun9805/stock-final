@@ -1,4 +1,5 @@
 import { Activity, ChevronDown, TrendingDown, TrendingUp } from "lucide-react";
+import { DASHBOARD_PIVOT_WIDTH } from "@/src/entities/dashboard/rsi-pivot/model";
 import type { BreakdownFollowUp, BreakoutFollowUp, DivergenceSignal, RsiPivotAnalysis, SupportFollowUp, TrendState } from "@/src/entities/dashboard/rsi-pivot/model";
 import { latestDivergenceStatus } from "@/src/entities/dashboard/rsi-pivot/divergence";
 import { formatCandlePrice } from "@/src/shared/lib/format";
@@ -50,6 +51,10 @@ export function RsiPivotReadout({ result, currency }: { result: RsiPivotAnalysis
   const date = barDateFormat(timeframe);
   const label = CHART_TIMEFRAMES[timeframe];
   const latest = latestDivergenceStatus(result);
+  const { higherLow, divergence } = result;
+  const lows = result.rsiPivots.confirmed.filter(p => p.kind === "low");
+  const candidate = result.rsiPivots.candidates.find(p => p.kind === "low");
+  const lastLow = lows.at(-1);
   const supportBreak = latest?.bearish && latest.signal?.confirmedAt && bearishDivergence.supportBreakAt &&
     bearishDivergence.supportBreakAt.time >= latest.signal.confirmedAt.time ? bearishDivergence.supportBreakAt : null;
   const recovery = result.blueSupportRecovery ?? supportFollowUp;
@@ -61,14 +66,14 @@ export function RsiPivotReadout({ result, currency }: { result: RsiPivotAnalysis
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 px-3 py-3 sm:px-4">
         <div>
           <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-zinc-400">
-            <span className="inline-flex items-center gap-1"><Activity size={13} aria-hidden="true" />RSI 자동 분석</span>
+            <span className="inline-flex items-center gap-1"><Activity size={13} aria-hidden="true" />RSI 자동 분석 · {DASHBOARD_PIVOT_WIDTH}봉 피벗</span>
             {barTime !== null && <span>{date.format(barTime)} · {barFinalized ? "마감" : "진행"} {label}</span>}
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h3 className="text-base font-semibold text-zinc-100">{RSI_STATE_LABELS[state]}</h3>
-            {latest && (latest.signal ? (
-              <span className={latest.bearish ? "text-rose-300" : "text-lime-300"}>
-                {latest.bearish ? "하락" : "상승"} 다이버전스 {latest.signal.confirmedAt ? "확정" : "후보"}
+            {latest?.bearish && (latest.signal ? (
+              <span className="text-rose-300">
+                하락 다이버전스 {latest.signal.confirmedAt ? "확정" : "후보"}
               </span>
             ) : <span className="text-zinc-400">하락 다이버전스 무효 · {date.format(latest.time)}</span>)}
           </div>
@@ -80,6 +85,32 @@ export function RsiPivotReadout({ result, currency }: { result: RsiPivotAnalysis
             <dd className="text-base font-semibold text-sky-300">{gap === 0 ? "동일" : `${NUMBER_FORMAT.format(gap)}p ${distance < 0 ? "위" : "아래"}`}</dd>
           </div>}
         </dl>
+      </div>
+      {(lastLow || candidate) && (
+        <div className="flex flex-wrap gap-x-5 gap-y-1 px-3 pb-3 text-zinc-400 sm:px-4">
+          {lastLow?.confirmedAt && <span>
+            최근 RSI 저점 <b className="text-teal-300">{NUMBER_FORMAT.format(lastLow.value)}</b>
+            {" · "}{date.format(lastLow.time)} → {date.format(lastLow.confirmedAt.time)} 확정
+          </span>}
+          {candidate && <span className="text-amber-300">
+            RSI 저점 후보 {NUMBER_FORMAT.format(candidate.value)} · {date.format(candidate.time)} · 확정 대기
+          </span>}
+        </div>
+      )}
+      <div className="space-y-1 px-3 pb-3 empty:hidden sm:px-4">
+        {[higherLow.candidate, higherLow.confirmed].map(rise => rise && (
+          <p key={rise.second.time} className="flex flex-wrap gap-x-2">
+            <strong className="text-teal-300">RSI 저점 상승 {rise.second.confirmedAt ? "확정" : "후보"}</strong>
+            <span>{NUMBER_FORMAT.format(rise.first.value)} → {NUMBER_FORMAT.format(rise.second.value)}</span>
+            <span className="text-zinc-400">{date.format(rise.first.time)} → {date.format(rise.second.time)}</span>
+          </p>
+        ))}
+        {[divergence.candidate, divergence.confirmed].map(signal => signal && (
+          <DivergenceBasis key={signal.second.rsi.time} timeframe={timeframe} signal={signal} />
+        ))}
+        {divergence.invalidatedAt && <p className="text-zinc-400">
+          상승 다이버전스 무효 · {date.format(divergence.invalidatedAt.time)} 기준 저점 이탈
+        </p>}
       </div>
       {(breakoutFollowUp || breakdownFollowUp) && (
         <div aria-label="RSI 신호 추적" className={`grid gap-2 px-3 pb-3 sm:px-4 ${breakoutFollowUp && breakdownFollowUp ? "md:grid-cols-2" : ""}`}>
@@ -114,6 +145,14 @@ export function RsiPivotReadout({ result, currency }: { result: RsiPivotAnalysis
           판단 근거 및 기준점<ChevronDown size={14} aria-hidden="true" className="transition-transform group-open:rotate-180" />
         </summary>
         <div className="space-y-2 px-3 pb-3 leading-relaxed sm:px-4">
+          {lows.length > 0 && <ul aria-label="RSI 저점과 확정 시점" className="max-h-36 overflow-y-auto text-zinc-400">
+            {lows.slice().reverse().map(low => (
+              <li key={low.time}>
+                {date.format(low.time)} 저점 {NUMBER_FORMAT.format(low.value)}
+                {low.confirmedAt && ` → ${date.format(low.confirmedAt.time)} 확정`}
+              </li>
+            ))}
+          </ul>}
           {reasons.length > 0 && <ul className="list-disc space-y-1 pl-4 marker:text-zinc-500">{reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}
           {signalLine && (
             <p style={{ color: RSI_COLORS.resistance }}>
@@ -128,7 +167,7 @@ export function RsiPivotReadout({ result, currency }: { result: RsiPivotAnalysis
               상승 지지선 {date.format(supportLine.start.time)} → {date.format(supportLine.end.time)}
             </p>
           )}
-          {latest?.signal && <DivergenceBasis timeframe={timeframe} signal={latest.signal} />}
+          {latest?.bearish && latest.signal && <DivergenceBasis timeframe={timeframe} signal={latest.signal} />}
         </div>
       </details>
     </section>
@@ -180,9 +219,11 @@ function DivergenceBasis({ signal, timeframe }: { signal: DivergenceSignal; time
   return (
     <p style={{ color: bearish ? RSI_COLORS.bearish : RSI_COLORS.divergence }}>
       {bearish ? "하락" : "상승"} 다이버전스 {signal.confirmedAt ? `확정 · ${date.format(signal.confirmedAt.time)}` : "후보 · 피벗 확정 대기"}
-      {` · 주가 ${pivot} `}{date.format(signal.first.price.time)} → {date.format(signal.second.price.time)}
+      {` · 주가 ${pivot} `}{NUMBER_FORMAT.format(first.price.value)} → {NUMBER_FORMAT.format(second.price.value)}
+      {" · "}{date.format(first.price.time)} → {date.format(second.price.time)}
       {" ("}{PERCENT.format(priceChange)} {bearish ? "상승" : "하락"})
-      {` · RSI ${pivot} `}{date.format(signal.first.rsi.time)} → {date.format(signal.second.rsi.time)}
+      {` · RSI ${pivot} `}{NUMBER_FORMAT.format(first.rsi.value)} → {NUMBER_FORMAT.format(second.rsi.value)}
+      {" · "}{date.format(first.rsi.time)} → {date.format(second.rsi.time)}
       {" ("}{NUMBER_FORMAT.format(rsiChange)}p {bearish ? "하락" : "상승"})
     </p>
   );

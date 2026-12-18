@@ -3,7 +3,7 @@ import type { DailyCandle } from "../model";
 import { findDivergence } from "./divergence";
 import { bearishPatterns } from "./bearishPatterns";
 import { breakoutStochastic, followBreakdown, followBreakout, followSupport } from "./followUp";
-import { RSI_PIVOT_SETTINGS, type AnalysisBar, type DivergenceSignal, type PivotSet, type RsiPivotAnalysis, type RsiPivotSettings, type Sample } from "./model";
+import { RSI_PIVOT_SETTINGS, type AnalysisBar, type DivergenceSignal, type Pivot, type PivotSet, type RsiPivotAnalysis, type RsiPivotSettings, type Sample } from "./model";
 import { detectPivots } from "./pivotDetector";
 import { evaluateTrendlines, trendValue } from "./trendlines";
 
@@ -62,17 +62,35 @@ export function analyzeRsiPivots(
     breakoutStochastic: breakoutStochastic(bars, stochasticLine?.breakoutAt, lastFinalized),
     state: display?.state ?? "NO_VALID_TRENDLINE",
     reasons: display?.reasons ?? [currentRsi === null ? "RSI 계산에 필요한 봉이 부족합니다." : "유효한 RSI 하락 저항선이 없습니다."],
+    higherLow: detectHigherLow(rsiLows, start, values),
     rsiPivots: combinePivots(rsiHighs, rsiLows, start),
     pricePivots: combinePivots(priceHighs, priceLows, start),
     divergenceHistory: [...lows.history, ...highs.history].sort((a, b) => a.confirmedAt.index - b.confirmedAt.index),
     bearishPatterns: patterns,
     blueSupportRecovery: patterns.find(p => p.recovery?.event.index === lastFinalized)?.recovery,
-    divergence: { bullish: !!lows.confirmed, confirmed: bullishSignal(lows.confirmed), candidate: bullishSignal(lows.candidate) },
+    divergence: { invalidatedAt: lows.invalidatedAt, bullish: !!lows.confirmed, confirmed: bullishSignal(lows.confirmed), candidate: bullishSignal(lows.candidate) },
     bearishDivergence: {
       confirmed: highs.confirmed, candidate: highs.candidate,
       invalidatedAt: highs.invalidatedAt, supportBreakAt: breakdown.supportBreakAt,
     },
     breakdownFollowUp: breakdown.followUp,
+  };
+}
+
+// Only adjacent RSI lows matter here. Price pairing and minimum divergence
+// magnitude belong to findDivergence and must not suppress a higher low.
+function detectHigherLow(lows: PivotSet, start: number, values: readonly Sample[]) {
+  const rising = (first?: Pivot, second?: Pivot) => {
+    if (!first || !second || first.index < start || second.value <= first.value) return null;
+    for (let i = first.index + 1; i < second.index; i++) {
+      if (values[i] == null) return null;
+    }
+    return { first, second };
+  };
+  const latest = lows.confirmed.at(-1);
+  return {
+    candidate: rising(latest, lows.candidates.at(-1)),
+    confirmed: rising(lows.confirmed.at(-2), latest),
   };
 }
 
