@@ -1,7 +1,8 @@
 import type { Vela } from "@luxalgo/vela";
 import type { DrawingLabel, DrawingLine, getNativeIndicator, registerNativeIndicator } from "@luxalgo/vela/plugin";
 import { analyzeRsiPivots } from "@/src/entities/dashboard/rsi-pivot/analyze";
-import { RSI_PIVOT_SETTINGS, type DivergenceSignal, type L3Recovery, type Point, type RsiPivotAnalysis } from "@/src/entities/dashboard/rsi-pivot/model";
+import { DASHBOARD_RSI_SETTINGS, type DivergenceSignal, type L3Recovery, type Point, type RsiPivotAnalysis } from "@/src/entities/dashboard/rsi-pivot/model";
+import { barDateFormat } from "@/src/entities/dashboard/timeframe";
 import { trendValue } from "@/src/entities/dashboard/rsi-pivot/trendlines";
 
 export const RSI_STUDY_TYPE = "dashboard-rsi";
@@ -50,14 +51,14 @@ export function registerRsiPivotStudy(registry: {
     create() {
       const native = base.create();
       let binding: AnalysisBinding | undefined;
-      let period = RSI_PIVOT_SETTINGS.rsiPeriod;
+      let period = DASHBOARD_RSI_SETTINGS.rsiPeriod;
       const render = () => native.onBars();
 
       return {
         start(context, inputs) {
           binding = bindings.get(context.data);
           if (binding) binding.render = render;
-          period = Number(inputs.length ?? RSI_PIVOT_SETTINGS.rsiPeriod);
+          period = Number(inputs.length ?? DASHBOARD_RSI_SETTINGS.rsiPeriod);
 
           native.start({
             ...context,
@@ -73,7 +74,7 @@ export function registerRsiPivotStudy(registry: {
               const analysis = analyzeRsiPivots({
                 symbol: context.symbol, bars, rsi, ...timing,
                 completedThrough: context.live ? timing.completedThrough : Infinity,
-              }, { ...RSI_PIVOT_SETTINGS, rsiPeriod: period });
+              }, { ...DASHBOARD_RSI_SETTINGS, rsiPeriod: period });
               const visuals = analysisVisuals(analysis, bars.at(-1)?.time, bars.length - 1);
               context.emit({ ...output, ...visuals });
               binding.report(analysis);
@@ -84,7 +85,7 @@ export function registerRsiPivotStudy(registry: {
         onViewport: (range) => native.onViewport(range),
         setInputs(nextInputs) {
           // The existing RSI settings still drive the same series and its analysis.
-          period = Number(nextInputs.length ?? RSI_PIVOT_SETTINGS.rsiPeriod);
+          period = Number(nextInputs.length ?? DASHBOARD_RSI_SETTINGS.rsiPeriod);
           native.setInputs(nextInputs);
         },
         suspend() {
@@ -150,6 +151,7 @@ function analysisVisuals(analysis: RsiPivotAnalysis, time: number | undefined, i
     );
   }
   drawBearishPatterns(analysis, lines, labels);
+  const date = barDateFormat(analysis.timeframe);
   let lastLowTime: number | undefined;
   let lowNumber = 0;
   for (const signal of analysis.divergenceHistory) {
@@ -163,11 +165,20 @@ function analysisVisuals(analysis: RsiPivotAnalysis, time: number | undefined, i
       lowNumber++;
       const shared = labels.some(label => label.x === low.time && label.y === low.value && label.style === "label_up");
       labels.push({
-        ...anchorLabel(`bullish-low-${low.time}`, low, `L${lowNumber}`, "상승 다이버전스의 확정 RSI 저점"),
+        ...anchorLabel(`bullish-low-${low.time}`, low, `L${lowNumber}`, `RSI 저점 ${date.format(low.time)} · 확정 ${low.confirmedAt ? date.format(low.confirmedAt.time) : "대기"}`),
         style: shared ? "label_down" : "label_up", color: `${RSI_COLORS.divergence}99`,
       });
     }
     lastLowTime = second.rsi.time;
+  }
+  for (const rise of [analysis.higherLow.confirmed, analysis.higherLow.candidate]) {
+    if (!rise) continue;
+    const { first, second } = rise;
+    const overlaps = (signal: DivergenceSignal) =>
+      signal.first.rsi.time === first.time && signal.second.rsi.time === second.time;
+    if (analysis.divergenceHistory.some(overlaps) || (divergence.candidate && overlaps(divergence.candidate))) continue;
+    if (support?.start.time === first.time && support.end.time === second.time) continue;
+    lines.push(segment(`higher-low-${second.time}`, first, second, RSI_COLORS.support, !second.confirmedAt));
   }
   if (divergence.candidate) drawDivergence(divergence.candidate, "bullish-candidate", RSI_COLORS.divergence, true);
   if (bearishDivergence.candidate) drawDivergence(bearishDivergence.candidate, "bearish-candidate", RSI_COLORS.bearish, true);

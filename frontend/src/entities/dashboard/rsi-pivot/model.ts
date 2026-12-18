@@ -33,6 +33,10 @@ export const RSI_PIVOT_SETTINGS = {
   weights: { touches: 4, error: 1, duration: 1, recency: 2 },
 };
 
+// Keep historical ETF ranking and backtest calculations on the original 7 bars.
+export const DASHBOARD_RSI_SETTINGS = { ...RSI_PIVOT_SETTINGS, left: 2, right: 2 };
+export const DASHBOARD_PIVOT_WIDTH = DASHBOARD_RSI_SETTINGS.left + 1 + DASHBOARD_RSI_SETTINGS.right;
+
 export type RsiPivotSettings = typeof RSI_PIVOT_SETTINGS;
 
 export interface Point {
@@ -44,6 +48,11 @@ export interface Point {
 export interface Pivot extends Point {
   kind: "high" | "low";
   confirmedAt: { index: number; time: number } | null;
+}
+
+export interface HigherLow {
+  first: Pivot;
+  second: Pivot;
 }
 
 export interface PivotSet {
@@ -170,6 +179,7 @@ export interface RsiPivotAnalysis {
   state: TrendState;
   reasons: string[];
   rsiPivots: PivotSet;
+  higherLow: { candidate: HigherLow | null; confirmed: HigherLow | null };
   pricePivots: PivotSet;
   divergenceHistory: ConfirmedDivergence[];
   bearishPatterns: BearishPattern[];
@@ -183,6 +193,7 @@ export interface RsiPivotAnalysis {
   breakdownFollowUp: BreakdownFollowUp | null;
   divergence: {
     bullish: boolean;
+    invalidatedAt: Point | null;
     confirmed: Divergence | null;
     candidate: Divergence | null;
   };

@@ -1,7 +1,17 @@
-import type { EtfHistory } from "../barometer/daily-table";
+import type { Bar, EtfHistory } from "../barometer/daily-table";
 import { buildTurnoverMap, groups, type TurnoverNode } from "../barometer/turnover-map";
 import { analyzeMarket } from "../ranking/analysis";
 import { rank } from "../ranking/score";
+
+export function breakoutSignal(bars: Bar[]) {
+  if (bars.length < 21) return null;
+  const prior = bars.slice(-21, -1);
+  const today = bars.at(-1)!;
+  const high = Math.max(...prior.map(b => b.high ?? Infinity));
+  if (today.close <= high) return null;
+  const average = prior.reduce((sum,b) => sum + b.close * b.volume, 0) / prior.length;
+  return average > 0 ? { high, multiple: today.close * today.volume / average } : null;
+}
 
 function endpoint(node: TurnoverNode, nodes: TurnoverNode[]) {
   return { sector: node.name, tickers: nodes.filter(n => n.parent === node.id).map(n => n.id),
@@ -43,15 +53,21 @@ export function buildHistory(history: EtfHistory, progress?: (count: number) => 
     const rotation = arrow && { from: endpoint(arrow.from, nodes), to: endpoint(arrow.to, nodes) };
     const window = indexed.filter(s => i - s.start >= 199).map(({ ticker, bars, start }) =>
       ({ ticker, bars: bars.slice(i-start-199, i-start+1) }));
+    const breakouts = window.flatMap(({ ticker, bars }) => {
+      const signal = breakoutSignal(bars);
+      return signal ? [{ ticker, ...signal }] : [];
+    });
     const market = analyzeMarket({ dates: dates.slice(Math.max(0, i-199), i+1), series: window }, []);
     if (market.excluded.length) throw new Error(date + " 순위 계산 실패");
+    const touches = market.rows.filter(r => r.rsi.divergenceTouch || r.rsi.supportTouch)
+      .map(({ticker,rsi}) => ({ticker, fourth:rsi.fourth, divergence:rsi.divergenceTouch, support:rsi.supportTouch}));
     const ranking = rank(market.rows).map(({ ticker, total, position, parts }) => ({ ticker, total, position, parts }));
     const prices = Object.fromEntries(indexed.filter(s => s.start <= i).map(({ticker, bars, start}) => {
       const b = bars[i-start];
       return [ticker, { open: b.open!, close: b.close }];
     }));
     if (i % 25 === 0) progress?.(i);
-    return { date, rotation, ranking, prices };
+    return { date, rotation, ranking, prices, touches, breakouts };
   });
 }
 

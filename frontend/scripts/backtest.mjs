@@ -48,9 +48,9 @@ ${arrows.join("\n")}
 const out = mkdtempSync(join(tmpdir(),"etf-backtest-"));
 try {
   execFileSync(process.execPath,[require.resolve("typescript/bin/tsc"),"--target","ES2022","--module","commonjs",
-    "--strict","--skipLibCheck","--outDir",out,"src/entities/backtest/engine.ts"],{stdio:"inherit"});
+    "--strict","--skipLibCheck","--outDir",out,"src/entities/backtest/touch-study.ts","src/entities/backtest/day-study.ts"],{stdio:"inherit"});
   const {buildHistory} = require(join(out,"backtest/history.js"));
-  const {simulate,strategies} = require(join(out,"backtest/engine.js"));
+  const {simulate,simulatePicks,breakoutPicks,strategies,compare,dayTradeReport} = require(join(out,"backtest/engine.js"));
   const snapshot = psql(query);
   const series = snapshot.trim().split("\n").map(s => JSON.parse(s));
   const dates = series.find(s => s.ticker === "SOXX").bars.map(b => b.date);
@@ -62,6 +62,42 @@ try {
     const {trades,curve,...metrics} = simulate(days,key);
     return {...metrics,trades:trades.length,last:curve.at(-1).date};
   }));
+  for (const fee of [5,10]) console.log({fee}, JSON.stringify(compare(days,fee)));
+  for (const fee of [0,5]) console.log({fee,top:simulate(days,"top",5,fee).total,all:simulate(days,"all",5,fee).total});
+  for (const fee of [0,5,10]) {
+    console.log("당일 매매 비용(bp)",fee);
+    console.table(dayTradeReport(Object.keys(strategies).map(key => simulate(days,key,1,fee))));
+  }
+  const split = days.findIndex(d => d.date >= "2026-01-01");
+  for (const minimum of [0,1.5,2]) {
+    const periods = {full:days};
+    if (split > 200) {
+      periods.early = days.slice(0,split);
+      periods.late = days.slice(split-1);
+    }
+    for (const [period, rows] of Object.entries(periods)) {
+      const {trades,total,cagr,mdd,winRate} = simulatePicks(rows,"breakout",1,5,d => breakoutPicks(d,minimum));
+      console.log("Breakout",period,minimum,JSON.stringify({sessions:trades.length,total,cagr,mdd,winRate,
+        profit:Math.round(total*10_000_000)}));
+    }
+  }
+  const {dayStudy} = require(join(out,"backtest/day-study.js"));
+  const daily = dayStudy(days,series,5);
+  const pct = v => v == null ? "-" : (v*100).toFixed(2)+"%";
+  console.table(daily.map(r=>({strategy:r.label,profit:r.profit,total:pct(r.total),CAGR:pct(r.cagr),
+    MDD:pct(r.mdd),wins:pct(r.winRate),sessions:r.count,through2025:pct(r.early),since2026:pct(r.late),
+    doubleCost:pct(r.stress),withoutBest:pct(r.withoutBest)})));
+  const {rotationStudy} = require(join(out,"backtest/rotation-study.js"));
+  for (const fee of [5,10]) {
+    const study = rotationStudy(days,fee);
+    if (study) console.log("Study",fee,JSON.stringify(study));
+  }
+  const {touchStudy} = require(join(out,"backtest/touch-study.js"));
+  days.slice(0,-1).forEach((d,i) => d.touches.filter(t=>t.fourth).forEach(t=>{
+    console.log("Fourth",d.date,t.ticker,JSON.stringify(t.fourth),days[i+1].date,
+      days[i+1].prices[t.ticker].close/days[i+1].prices[t.ticker].open*0.9995/1.0005-1);
+  }));
+  console.log("Touches",JSON.stringify(touchStudy(days,5)));
   if (process.argv.includes("--save")) save(days,snapshot);
 } finally {
   rmSync(out,{recursive:true,force:true});

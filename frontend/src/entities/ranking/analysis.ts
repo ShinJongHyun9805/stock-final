@@ -1,9 +1,10 @@
 import type { Bar, EtfHistory } from "../barometer/daily-table";
 import { groups } from "../barometer/turnover-map";
 import { calculateDirectionalMovement } from "../dashboard/directionalMovement";
-import { analyzeRsiPivots } from "../dashboard/rsi-pivot/analyze";
+import { evaluateLine } from "../dashboard/rsi-pivot/trendlines";
+import { analyzeRsiPivots, calculateWilderRsi } from "../dashboard/rsi-pivot/analyze";
 import { shortStochasticK } from "../dashboard/rsi-pivot/followUp";
-import { SHORT_STOCHASTIC_PERIODS, type AnalysisBar } from "../dashboard/rsi-pivot/model";
+import { RSI_PIVOT_SETTINGS, type Trendline, SHORT_STOCHASTIC_PERIODS, type AnalysisBar } from "../dashboard/rsi-pivot/model";
 
 type Candle = Bar & AnalysisBar & { open: number };
 type Benchmark = { tradeDate: string; close: number };
@@ -18,9 +19,29 @@ function complete(bar: Bar): bar is Bar & { open: number; high: number; low: num
     high >= Math.max(open, close) && low <= Math.min(open, close);
 }
 
+// Count a retest on the day it enters the zone, never retrospectively at a pivot.
+export function newTouch(line: Trendline | null, last: number, confirmed = line?.formedAt.index) {
+  if (!line || line.endedAt || confirmed == null || confirmed > last) return 0;
+  if (confirmed === last) return 2;
+  const count = line.touches.length;
+  return (count === 3 || count === 4) && line.touches[count-1].index === last ? count : 0;
+}
+
+export function fourthContext(bars: Candle[], line: Trendline) {
+  const [,,third,fourth] = line.touches;
+  const high = (a: number,b: number) => Math.max(...bars.slice(a,b).map(bar => bar.high));
+  return {thirdDate:bars[third.index].date, priorHigh:high(line.end.index+1,third.index),
+    reboundHigh:high(third.index+1,fourth.index)};
+}
+
 function rsiSignals(symbol: string, bars: Candle[]) {
-  const result = analyzeRsiPivots({ symbol, bars });
+  const rsi = calculateWilderRsi(bars, RSI_PIVOT_SETTINGS.rsiPeriod);
+  const result = analyzeRsiPivots({ symbol, bars, rsi });
   const last = bars.length - 1;
+  const signal = result.divergence.confirmed;
+  const line = signal && evaluateLine(bars, rsi, signal.first.rsi, signal.second.rsi,
+    new Map(result.rsiPivots.confirmed.filter(p => p.kind === "low").map(p => [p.index,p])),
+    last, RSI_PIVOT_SETTINGS, -1);
   const bull = result.divergence.confirmed?.confirmedAt?.index ?? -1;
   const bear = result.bearishDivergence.confirmed?.confirmedAt?.index ?? -1;
   const divergence = Math.sign(bull - bear);
@@ -40,7 +61,9 @@ function rsiSignals(symbol: string, bars: Candle[]) {
     events.push({ index: breakdown.confirmedAt.index, direction: -1, label: "지지 이탈" });
   }
   const event = events.filter(e => e.index > last - 5).sort((a, b) => b.index - a.index)[0];
-  return { value: result.currentRsi!, divergence, direction: event?.direction ?? 0,
+  const fourth = line && newTouch(line,last,bull) === 4 ? fourthContext(bars,line) : null;
+  return { fourth, supportTouch: newTouch(result.support,last), divergenceTouch: newTouch(line,last,bull),
+    value: result.currentRsi!, divergence, direction: event?.direction ?? 0,
     signal: event?.label ?? (support?.state === "TOUCH" && support.event.index === last ? "지지 접촉" : "중립") };
 }
 

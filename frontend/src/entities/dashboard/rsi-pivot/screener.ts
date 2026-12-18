@@ -1,6 +1,6 @@
 import type { DailyCandle } from "../model";
 import { analyzeRsiPivots, toAnalysisBars } from "./analyze";
-import type { RsiPivotAnalysis, TrendState } from "./model";
+import { DASHBOARD_RSI_SETTINGS, type RsiPivotAnalysis, type TrendState } from "./model";
 
 export interface ScanMarket {
   symbol: string;
@@ -51,7 +51,7 @@ export function scanRsiMarkets(markets: readonly ScanMarket[]): ScanResult {
   let insufficient = 0;
 
   for (const { symbol, name, candles } of markets) {
-    const analysis = analyzeRsiPivots({ symbol, bars: toAnalysisBars(candles) });
+    const analysis = analyzeRsiPivots({ symbol, bars: toAnalysisBars(candles) }, DASHBOARD_RSI_SETTINGS);
     if (analysis.currentRsi === null || analysis.barTime === null) {
       insufficient++;
       continue;
