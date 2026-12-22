@@ -445,6 +445,7 @@ function ChartView({ symbol, name, candles, timeframe, requestedAt, preferences,
         onTimeframe={next => onTimeframe(next, { visible: visibleStudies, inputs: studyInputs.current, rsiAuto: rsiAutoEnabled, waves: fibOptions })}
         ready={ready} visibleStudies={visibleStudies} onStudy={handleToggleStudy}
         rsiAuto={rsiAutoEnabled && rsiVisible} onRsiAuto={handleToggleRsiAuto}
+        onScale={() => fibStudy.current?.toggleScale()}
         waves={fibOptions} onWave={key => configureFib({ [key]: !fibOptions[key] })}
         manual={manualFib} readout={fibSummary} target={fibTarget} onTarget={selectFibTarget}
         onReset={() => {

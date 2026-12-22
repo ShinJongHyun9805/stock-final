@@ -1,22 +1,32 @@
 import { Activity, ChevronDown, TrendingDown, TrendingUp } from "lucide-react";
 import { DASHBOARD_PIVOT_WIDTH } from "@/src/entities/dashboard/rsi-pivot/model";
-import type { BreakdownFollowUp, BreakoutFollowUp, DivergenceSignal, RsiPivotAnalysis, SupportFollowUp, TrendState } from "@/src/entities/dashboard/rsi-pivot/model";
+import type { PriceContext, Trendline, BreakdownFollowUp, BreakoutFollowUp, DivergenceSignal, RsiPivotAnalysis, SupportFollowUp, TrendState } from "@/src/entities/dashboard/rsi-pivot/model";
 import { latestDivergenceStatus } from "@/src/entities/dashboard/rsi-pivot/divergence";
 import { formatCandlePrice } from "@/src/shared/lib/format";
 import { barDateFormat, CHART_TIMEFRAMES, type ChartTimeframe } from "@/src/entities/dashboard/timeframe";
 import { RSI_COLORS } from "./rsiPivotStudy";
 
-export const RSI_STATE_LABELS: Record<TrendState, string> = {
+const RSI_STATE_LABELS: Record<TrendState, string> = {
   NO_VALID_TRENDLINE: "저항선 없음",
   TWO_TOUCH: "두 번째 터치 확정",
   APPROACHING_THIRD_TOUCH: "세 번째 터치 직전",
   THIRD_TOUCH_CONTACT: "세 번째 터치",
   THIRD_TOUCH_CONFIRMED: "세 번째 피벗 확정",
   THIRD_TOUCH_REJECTED: "세 번째 터치 후 하락",
+  APPROACHING_REPEAT: "접근",
+  REPEAT_CONTACT: "접촉",
+  REPEAT_REJECTED: "접촉 후 되밀림",
+  REPEAT_CONFIRMED: "피벗 확정",
   BREAKOUT_CANDIDATE: "상향 돌파 후보",
   BREAKOUT_CONFIRMED: "상향 돌파 확정",
   INVALIDATED: "저항선 무효",
 };
+
+export function rsiStateLabel(state: TrendState, count: number) {
+  const label = RSI_STATE_LABELS[state];
+  if (state === "APPROACHING_REPEAT") return `${count + 1}차 ${label}`;
+  return state.startsWith("REPEAT_") ? `${count}차 ${label}` : label;
+}
 
 const SUPPORT_LABELS: Record<SupportFollowUp["state"], string> = {
   TOUCH: "지지선 터치",
@@ -58,7 +68,7 @@ export function RsiPivotReadout({ result, currency }: { result: RsiPivotAnalysis
   const supportBreak = latest?.bearish && latest.signal?.confirmedAt && bearishDivergence.supportBreakAt &&
     bearishDivergence.supportBreakAt.time >= latest.signal.confirmedAt.time ? bearishDivergence.supportBreakAt : null;
   const recovery = result.blueSupportRecovery ?? supportFollowUp;
-  const supportLine = supportFollowUp?.line ?? result.support;
+  const supportLine = result.support ?? supportFollowUp?.line;
   const risingStochastic = breakoutStochastic && breakoutStochastic.value > breakoutStochastic.previous ? breakoutStochastic : null;
   const gap = distance === null ? null : Number(Math.abs(distance).toFixed(2));
   return (
@@ -70,7 +80,7 @@ export function RsiPivotReadout({ result, currency }: { result: RsiPivotAnalysis
             {barTime !== null && <span>{date.format(barTime)} · {barFinalized ? "마감" : "진행"} {label}</span>}
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h3 className="text-base font-semibold text-zinc-100">{RSI_STATE_LABELS[state]}</h3>
+            <h3 className="text-base font-semibold text-zinc-100">{rsiStateLabel(state, signalLine?.touches.length ?? 0)}</h3>
             {latest?.bearish && (latest.signal ? (
               <span className="text-rose-300">
                 하락 다이버전스 {latest.signal.confirmedAt ? "확정" : "후보"}
@@ -112,6 +122,20 @@ export function RsiPivotReadout({ result, currency }: { result: RsiPivotAnalysis
           상승 다이버전스 무효 · {date.format(divergence.invalidatedAt.time)} 기준 저점 이탈
         </p>}
       </div>
+      <div className="space-y-1 px-3 pb-3 text-zinc-400 empty:hidden sm:px-4">
+        {signalLine && <p className="text-sky-300">
+          {signalLine.endedAt ? "종료된 저항선" : "저항선"} · 접촉 {signalLine.touches.length}회 · 돌파 시도 {signalLine.attempts}회
+          {signalLine.endedAt && ` · ${date.format(signalLine.endedAt.time)} 종료`}
+        </p>}
+        {supportLine && <p className="text-teal-300">지지선 · 접촉 {supportLine.touches.length}회
+          {supportLine.state === "APPROACHING_REPEAT" || supportLine.state === "APPROACHING_THIRD_TOUCH"
+            ? ` · L${supportLine.touches.length + 1} 접근` : ""}
+        </p>}
+        {result.priceContext && <MarketEvidence context={result.priceContext} timeframe={timeframe} currency={currency}
+          title={result.breakoutContext?.time === barTime ? "현재 · RSI 돌파 시점" : "현재"} />}
+        {result.breakoutContext && result.breakoutContext.time !== barTime &&
+          <MarketEvidence context={result.breakoutContext} timeframe={timeframe} currency={currency} title="RSI 돌파 시점" />}
+      </div>
       {(breakoutFollowUp || breakdownFollowUp) && (
         <div aria-label="RSI 신호 추적" className={`grid gap-2 px-3 pb-3 sm:px-4 ${breakoutFollowUp && breakdownFollowUp ? "md:grid-cols-2" : ""}`}>
           {breakoutFollowUp && <ProgressCard timeframe={timeframe} followUp={breakoutFollowUp} currency={currency} />}
@@ -145,6 +169,12 @@ export function RsiPivotReadout({ result, currency }: { result: RsiPivotAnalysis
           판단 근거 및 기준점<ChevronDown size={14} aria-hidden="true" className="transition-transform group-open:rotate-180" />
         </summary>
         <div className="space-y-2 px-3 pb-3 leading-relaxed sm:px-4">
+          {signalLine && <LineHistory line={signalLine} timeframe={timeframe} upper />}
+          {supportLine && <LineHistory line={supportLine} timeframe={timeframe} upper={false} />}
+          {result.supportHistory.filter(line => line !== supportLine).map(line =>
+            <LineHistory key={`low-${line.start.time}-${line.end.time}`} line={line} timeframe={timeframe} upper={false} />)}
+          {result.resistanceHistory.filter(line => line !== signalLine).map(line =>
+            <LineHistory key={`${line.start.time}-${line.end.time}`} line={line} timeframe={timeframe} upper />)}
           {lows.length > 0 && <ul aria-label="RSI 저점과 확정 시점" className="max-h-36 overflow-y-auto text-zinc-400">
             {lows.slice().reverse().map(low => (
               <li key={low.time}>
@@ -226,5 +256,55 @@ function DivergenceBasis({ signal, timeframe }: { signal: DivergenceSignal; time
       {" · "}{date.format(first.rsi.time)} → {date.format(second.rsi.time)}
       {" ("}{NUMBER_FORMAT.format(rsiChange)}p {bearish ? "하락" : "상승"})
     </p>
+  );
+}
+
+function MarketEvidence({ context, title, timeframe, currency }: {
+  context: PriceContext; title: string; timeframe: ChartTimeframe; currency: string;
+}) {
+  const date = barDateFormat(timeframe);
+  const { previousHigh, priceState, traversal, k } = context;
+  const status = priceState === "crossed" ? "돌파" : priceState === "above" ? "상회 유지" : "미돌파";
+  return (
+    <div className="flex flex-wrap gap-x-3 gap-y-1">
+      <span>{title} · {date.format(context.time)} {context.finalized ? "마감" : "진행 중"}</span>
+      {previousHigh ? (
+        <span className={priceState === "crossed" ? "text-lime-300" : "text-zinc-300"}>
+          전고점 {status}{!context.finalized && " (잠정)"} · {date.format(previousHigh.time)} 고가 {formatCandlePrice(previousHigh.value, currency)}
+          {" / "}{context.finalized ? "종가" : "현재가"} {formatCandlePrice(context.close, currency)}
+        </span>
+      ) : <span>확정 전고점 없음</span>}
+      {k !== null && <span>%K {NUMBER_FORMAT.format(k)}</span>}
+      {traversal && <span>최근 %K {traversal.direction === "up" ? "20 이하 → 80 이상" : "80 이상 → 20 이하"}
+        {" · "}{date.format(traversal.start)} ~ {date.format(traversal.end)}
+        {" · "}{traversal.bars}봉 · 역방향 {traversal.reversals}봉
+      </span>}
+    </div>
+  );
+}
+
+function LineHistory({ line, upper, timeframe }: { line: Trendline; upper: boolean; timeframe: ChartTimeframe }) {
+  const date = barDateFormat(timeframe);
+  const labels = {
+    approach: "접근", contact: "접촉", reaction: upper ? "되밀림" : "반등", pivot: "피벗 확정",
+    attempt: upper ? "돌파 시도" : "이탈 시도", return: "복귀", break: upper ? "돌파 확정" : "이탈 확정",
+  };
+  if (!line.events.length) return null;
+  return (
+    <details>
+      <summary className="cursor-pointer text-zinc-300">
+        {line.endedAt && "종료된 "}{upper ? "저항선" : "지지선"} {date.format(line.start.time)} → {date.format(line.end.time)} · 사건 {line.events.length}건
+      </summary>
+      <ol className="max-h-40 overflow-y-auto text-zinc-400">
+        {line.events.map(({ time, value, lineValue, ordinal, finalized, kind, ledPreviously }) => (
+          <li key={`${time}-${kind}`}>
+            {date.format(time)} · {ordinal}차 {labels[kind]}{!finalized && " (잠정)"}
+            {" · "}RSI {NUMBER_FORMAT.format(value)} / 선 {NUMBER_FORMAT.format(lineValue)}
+            {" · "}{NUMBER_FORMAT.format(value - lineValue)}p
+            {ledPreviously && <span className="text-zinc-300"> · 직전 봉 대표선</span>}
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }

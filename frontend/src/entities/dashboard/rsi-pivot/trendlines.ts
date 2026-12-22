@@ -1,4 +1,4 @@
-import type { AnalysisBar, Pivot, Point, RsiPivotSettings, Sample, TouchEvent, Trendline } from "./model";
+import type { AnalysisBar, LineEvent, Pivot, Point, RsiPivotSettings, Sample, TouchEvent, Trendline } from "./model";
 
 const PRECISION = 1e-9;
 
@@ -17,11 +17,23 @@ export function evaluateTrendlines(
   let active: Trendline | null = null;
   let provisionalInvalidation: Trendline | null = null;
   const archived: Trendline[] = [];
+  const leaders = new Map<number, { line: Trendline; score: number }>();
   const pivotsByIndex = new Map(pivots.map((pivot) => [pivot.index, pivot]));
   for (let end = 1; end < pivots.length; end++) {
     for (let start = 0; start < end; start++) {
-      const line = evaluateLine(bars, rsi, pivots[start], pivots[end], pivotsByIndex, lastFinalized, settings, direction);
+      const scores: number[] = [];
+      const line = evaluateLine(bars, rsi, pivots[start], pivots[end], pivotsByIndex, lastFinalized, settings, direction,
+        settings.repeatTouches ? scores : undefined);
       if (!line) continue;
+      // Compare only the score available at each close, never the final touch count.
+      for (let offset = 0; offset < scores.length; offset++) {
+        const index = line.formedAt.index + offset;
+        const score = scores[offset];
+        const leader = leaders.get(index);
+        if (!leader || score > leader.score || (score === leader.score && line.end.index > leader.line.end.index)) {
+          leaders.set(index, { line, score });
+        }
+      }
       if (line.endedAt) {
         archived.push(line);
       } else if (line.state === "INVALIDATED") {
@@ -32,8 +44,16 @@ export function evaluateTrendlines(
       }
     }
   }
-  archived.sort((a, b) => b.endedAt!.index - a.endedAt!.index || b.score - a.score || b.end.index - a.end.index);
-  return { active, archived, provisionalInvalidation };
+  const ledBeforeBreak = (line: Trendline) => Number(leaders.get(line.endedAt!.index - 1)?.line === line);
+  archived.sort((a, b) => b.endedAt!.index - a.endedAt!.index || ledBeforeBreak(b) - ledBeforeBreak(a) ||
+    b.score - a.score || b.end.index - a.end.index);
+  const previous = leaders.get(rsi.length - 2)?.line;
+  if (previous?.state === "BREAKOUT_CANDIDATE") active = previous;
+  const history = [...new Set(Array.from(leaders.values(), entry => entry.line))];
+  for (const line of new Set([...history, ...archived])) {
+    for (const event of line.events) event.ledPreviously = leaders.get(event.index - 1)?.line === line;
+  }
+  return { active, archived, provisionalInvalidation, previous, history };
 }
 
 export function evaluateLine(
@@ -45,6 +65,7 @@ export function evaluateLine(
   lastFinalized: number,
   settings: RsiPivotSettings,
   direction: 1 | -1,
+  scores?: number[],
 ): Trendline | null {
   const formedAt = end.confirmedAt;
   const duration = end.index - start.index;
@@ -92,7 +113,16 @@ export function evaluateLine(
   let endedAt: Point | null = null;
   let breakoutAt: Point | null = null;
   let followThrough = 0;
+  const events: LineEvent[] = [];
+  let attempts = 0;
+  let attempting = false;
   let rejected = false;
+  const scoreAt = (index: number) => {
+    const error = touches.reduce((total, touch) => total + Math.abs(touch.distance), 0) / touches.length;
+    const age = index - touches.at(-1)!.index;
+    return touches.length * weights.touches - error * weights.error +
+      duration / settings.lookback * weights.duration + (1 - age / settings.lookback) * weights.recency;
+  };
   const last = rsi.length - 1;
   for (let index = formedAt.index; index <= last; index++) {
     const distance = distanceAt(index);
@@ -114,6 +144,25 @@ export function evaluateLine(
       break;
     }
     const rising = direction * (value - previous) > 0;
+    const record = (kind: LineEvent["kind"], ordinal: number) => {
+      if (settings.repeatTouches) events.push({ ...point, kind, ordinal, lineValue, finalized: index <= lastFinalized });
+    };
+    // A crossing can fall short of the confirmation margin, or skip the contact band.
+    if (previousDistance >= -PRECISION && distance < -PRECISION && rising) {
+      attempting = true;
+      record("attempt", ++attempts);
+    } else if (attempting && distance >= -PRECISION) {
+      attempting = false;
+      record("return", attempts);
+    }
+    const pivot = pivotsByIndex.get(index - settings.right);
+    if (pivot?.confirmedAt?.index === index) {
+      const at = touches.findIndex((touch, i) => i >= 2 && pivot.index >= touch.index && pivot.index <= touch.lastIndex);
+      if (at >= 2 && !touches[at].pivot) {
+        touches[at].pivot = pivot;
+        record("pivot", at + 1);
+      }
+    }
     const crossed = crossedAt(index, distance, previousDistance);
     if (crossed && !breakoutAt) {
       breakoutAt = point;
@@ -128,11 +177,13 @@ export function evaluateLine(
       state = "BREAKOUT_CANDIDATE";
       reasons = ["RSI가 저항선을 넘어 돌파 기준에 도달했습니다."];
       if (index <= lastFinalized && followThrough >= settings.breakoutConfirmationBars) {
+        record("break", attempts);
         state = "BREAKOUT_CONFIRMED";
         reasons = ["돌파 기준을 충족한 봉이 마감됐습니다."];
         endedAt = point;
         break;
       }
+      scores?.push(scoreAt(index));
       continue;
     }
 
@@ -151,6 +202,8 @@ export function evaluateLine(
         if (previousDistance > touchTolerance + PRECISION && index - lastTouch.index >= minGap) {
           contact = { index, time: point.time, lastIndex: index, distance, pivot: null };
           touches.push(contact);
+          if (settings.repeatTouches) rejected = false;
+          record("contact", touches.length);
         }
       }
       if (contact) {
@@ -158,41 +211,43 @@ export function evaluateLine(
         if (Math.abs(distance) < Math.abs(contact.distance)) contact.distance = distance;
       }
     } else if (inZone) {
-      if (contact && touches.length >= 3 && index <= lastFinalized && !rising) rejected = true;
+      if (contact && touches.length >= 3 && index <= lastFinalized && !rising) {
+        rejected = true;
+        record("reaction", touches.length);
+      }
       contact = null;
     }
     inZone = withinZone;
 
-    const third = touches[2];
-    if (third) {
-      const pivot = pivotsByIndex.get(index - settings.right);
-      if (pivot?.confirmedAt?.index === index && pivot.index >= third.index && pivot.index <= third.lastIndex) third.pivot = pivot;
-      if (third.pivot) {
-        state = "THIRD_TOUCH_CONFIRMED";
-        reasons = ["세 번째 터치 구간에서 RSI 피벗이 확정됐습니다."];
+    const count = settings.repeatTouches ? touches.length : Math.min(3, touches.length);
+    const latest = touches[count - 1];
+    const approaching = (count === 2 || settings.repeatTouches) && distance > touchTolerance + PRECISION &&
+      distance <= approachDistance + PRECISION && distance < previousDistance && rising && index - lastTouch.index >= minGap;
+    if (approaching) {
+      if (state !== "APPROACHING_THIRD_TOUCH" && state !== "APPROACHING_REPEAT") record("approach", count + 1);
+      state = count === 2 ? "APPROACHING_THIRD_TOUCH" : "APPROACHING_REPEAT";
+      reasons = [`RSI가 ${count + 1}차 접촉 범위로 접근하고 있습니다.`];
+    } else if (count >= 3) {
+      if (latest.pivot) {
+        state = count === 3 ? "THIRD_TOUCH_CONFIRMED" : "REPEAT_CONFIRMED";
+        reasons = [`${count}차 접촉 구간의 RSI 피벗이 확정됐습니다.`];
       } else if (rejected) {
-        state = "THIRD_TOUCH_REJECTED";
-        reasons = ["세 번째 터치 이후 RSI가 내려가며 터치 범위를 벗어났습니다."];
+        state = count === 3 ? "THIRD_TOUCH_REJECTED" : "REPEAT_REJECTED";
+        reasons = [`${count}차 접촉 후 RSI가 ${direction === 1 ? "하락" : "반등"}했습니다.`];
       } else {
-        state = "THIRD_TOUCH_CONTACT";
-        reasons = ["RSI가 세 번째 독립 터치 범위에 진입했습니다."];
+        state = count === 3 ? "THIRD_TOUCH_CONTACT" : "REPEAT_CONTACT";
+        reasons = [`RSI가 ${count}차 접촉 범위에 진입했습니다.`];
       }
-    } else if (touches.length === 2 && distance > touchTolerance + PRECISION &&
-        distance <= approachDistance + PRECISION && distance < previousDistance && rising && index - lastTouch.index >= minGap) {
-      state = "APPROACHING_THIRD_TOUCH";
-      reasons = ["RSI가 상승하고 저항선과의 거리가 줄며 접근 범위에 진입했습니다."];
     } else {
       state = "TWO_TOUCH";
       reasons = ["서로 떨어진 두 확정 RSI 피벗을 연결했습니다."];
     }
+    scores?.push(scoreAt(index));
   }
 
-  const error = touches.reduce((total, touch) => total + Math.abs(touch.distance), 0) / touches.length;
-  const age = (endedAt?.index ?? last) - touches.at(-1)!.index;
-  const score = touches.length * weights.touches - error * weights.error +
-    duration / settings.lookback * weights.duration + (1 - age / settings.lookback) * weights.recency;
+  const score = scoreAt(endedAt?.index ?? last);
   return {
     start, end, slope, intercept: start.value - slope * start.index,
-    formedAt, touches, score, state, endedAt, breakoutAt, reasons,
+    formedAt, touches, events, attempts, score, state, endedAt, breakoutAt, reasons,
   };
 }

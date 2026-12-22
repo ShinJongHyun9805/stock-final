@@ -21,6 +21,7 @@ interface Props {
   onRsiAuto: () => void;
   waves: FibonacciOptions;
   onWave: (key: keyof FibonacciOptions) => void;
+  onScale: () => void;
   manual: boolean;
   readout: FibonacciReadout;
   target: AnchorKey | "";
@@ -35,11 +36,11 @@ const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus
 const TOGGLE = `inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border border-zinc-700/70 px-2.5 py-1 text-xs font-medium text-zinc-400 transition-colors hover:border-zinc-500 hover:text-white disabled:opacity-40 aria-pressed:border-emerald-800 aria-pressed:bg-emerald-950/70 aria-pressed:text-emerald-200 ${FOCUS}`;
 
 export function ChartControls({ timeframe, pending, lookupError, openStudies, onTimeframe, ready, visibleStudies, onStudy, rsiAuto, onRsiAuto, waves,
-  onWave, manual, readout, target, onTarget, onReset }: Props) {
+  onWave, onScale, manual, readout, target, onTarget, onReset }: Props) {
   const [panel, setPanel] = useState<Panel | null>(openStudies ? "studies" : null);
   const id = useId();
   const count = CHART_STUDIES.filter(study => visibleStudies.includes(study.type)).length;
-  const waveSummary = waves.up && waves.down ? "상승 · 하락" : waves.up ? "상승" : waves.down ? "하락" : "꺼짐";
+  const waveSummary = [waves.up && "상승", waves.down && "하락", waves.extension && "확장"].filter(Boolean).join(" · ") || "꺼짐";
   const sections = [
     { key: "studies", title: "차트 지표", icon: SlidersHorizontal, status: ready ? `${count}개 표시` : "준비 중" },
     { key: "fibonacci", title: "피보나치 자동 작도", icon: Layers3, status: waveSummary },
@@ -108,8 +109,16 @@ export function ChartControls({ timeframe, pending, lookupError, openStudies, on
                 {label}{waves[key] && <Check size={12} aria-hidden="true" />}
               </button>;
             })}
+            <button type="button" disabled={!ready} aria-pressed={waves.extension} onClick={() => onWave("extension")} className={TOGGLE}>
+              추세 기반 확장{waves.extension && <Check size={12} aria-hidden="true" />}
+            </button>
+            <button type="button" disabled={!ready || !(waves.up || waves.down)} aria-pressed={waves.outer}
+              onClick={() => onWave("outer")} className={TOGGLE}>되돌림 추가 비율</button>
+            <button type="button" disabled={!ready} aria-pressed={!!readout.log} onClick={onScale} className={TOGGLE}>
+              가격축 · {readout.log ? "로그" : "레귤러"}
+            </button>
           </div>
-          <span className="text-xs text-zinc-400">{manual ? "직접 지정" : `자동 · 좌우 ${FIBONACCI_SPAN}봉`}</span>
+          <span className="text-xs text-zinc-400">되돌림 · {manual ? "직접 지정" : `자동 · 좌우 ${FIBONACCI_SPAN}봉`}</span>
         </div>
         {(waves.up || waves.down) && <div role="group" aria-label="피보나치 기준점" className="grid gap-1.5 sm:grid-cols-3">
           {ANCHORS.filter(({ key }) => (key !== "peak" || waves.down) && (key !== "rebound" || waves.up)).map(({ key, name }) => {
@@ -130,6 +139,10 @@ export function ChartControls({ timeframe, pending, lookupError, openStudies, on
           })}
         </div>}
         {readout.notice && <p className="text-xs text-zinc-400">{readout.notice}</p>}
+        {waves.extension && <div className="space-y-1 rounded-md bg-zinc-900 px-3 py-2 text-xs">
+          <p className="text-zinc-200">{readout.extension}</p>
+          <p className="text-zinc-400">확장 A·B는 자동 선택한 이전 파동입니다. C는 종가 돌파·이탈 봉의 추세선 가격입니다. 되돌림 점을 옮겨도 확장은 유지됩니다.</p>
+        </div>}
         {manual && <button type="button" onClick={onReset} className={`inline-flex items-center gap-1.5 rounded py-1 text-xs text-zinc-300 hover:text-white ${FOCUS}`}>
           <RotateCcw size={13} aria-hidden="true" />자동 기준 복원
         </button>}

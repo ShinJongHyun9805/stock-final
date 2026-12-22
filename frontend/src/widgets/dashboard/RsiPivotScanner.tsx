@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { DailyCandle } from "@/src/entities/dashboard/model";
 import { DASHBOARD_PIVOT_WIDTH, DASHBOARD_RSI_SETTINGS } from "@/src/entities/dashboard/rsi-pivot/model";
 import type { ScanMarket, ScanMessage, ScanResult } from "@/src/entities/dashboard/rsi-pivot/screener";
-import { RSI_STATE_LABELS } from "./RsiPivotReadout";
+import { rsiStateLabel } from "./RsiPivotReadout";
 
 const PAGE_SIZE = 25;
 const DATE_FORMAT = new Intl.DateTimeFormat("ko-KR", { dateStyle: "short", timeZone: "UTC" });
@@ -102,7 +102,7 @@ export function RsiPivotScanner({ markets, names, onOpenChart }: ScannerProps) {
                       <td className="px-3 py-2">{DATE_FORMAT.format(match.barTime)}</td>
                       <td className="px-3 py-2">{DECIMAL.format(match.rsi)}</td>
                       <td className="px-3 py-2">{match.distance === null ? "—" : DECIMAL.format(match.distance)}</td>
-                      <td className="px-3 py-2">{RSI_STATE_LABELS[match.state]}</td>
+                      <td className="px-3 py-2">{rsiStateLabel(match.state, match.touches)}</td>
                       <td className="px-3 py-2">{match.divergence === "confirmed" ? "확정" : match.divergence === "candidate" ? "후보" : "—"}</td>
                       <td className="px-3 py-2">{match.bearishDivergence === "confirmed" ? "확정" : match.bearishDivergence === "candidate" ? "후보" : "—"}</td>
                     </tr>

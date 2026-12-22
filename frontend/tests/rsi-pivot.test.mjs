@@ -542,3 +542,90 @@ test("higher low and divergence have independent confirmation and invalidation",
   assert.equal(read(19).divergence.confirmed, null);
   assert.equal(read(19).higherLow.confirmed.second.index, 14);
 });
+
+const dashboard = (values, options = {}) => fixture(values, { settings: DASHBOARD_RSI_SETTINGS, ...options });
+
+test("replay separates H3 rejection, H4 approach, H4 contact, pivot confirmation and H5", () => {
+  const sequence = [...PATTERN, 46, 48, 43, 40, 37, 40, 43, 39, 36];
+  const states = [];
+  let previous = [];
+  for (let end = 24; end <= sequence.length; end++) {
+    const result = dashboard(sequence.slice(0, end));
+    const line = result.resistance;
+    assert.deepEqual([line.start.index, line.end.index], [3, 11]);
+    assert.deepEqual(line.events.slice(0, previous.length), previous);
+    previous = line.events;
+    states.push(result.state);
+  }
+  assert.deepEqual(states.slice(0, 5), [
+    "THIRD_TOUCH_CONFIRMED", "APPROACHING_REPEAT", "REPEAT_CONTACT", "REPEAT_REJECTED", "REPEAT_CONFIRMED",
+  ]);
+  assert.deepEqual(previous.filter(e => e.kind === "contact").map(e => e.index), [18, 25, 30]);
+  assert.deepEqual(previous.filter(e => e.kind === "pivot").map(e => e.index), [20, 27, 32]);
+  assert.deepEqual(previous.filter(e => e.kind === "reaction").map(e => e.index), [20, 26, 31]);
+  const live = dashboard(sequence.slice(0, 28), { lastFinalized: 26 });
+  assert.equal(live.resistance.touches[3].pivot, null);
+  assert.equal(live.state, "REPEAT_REJECTED");
+  const scanned = scanRsiMarkets([{ symbol: "T", candles: wilderFixture(sequence.slice(0, 26)) }]);
+  assert.equal(scanned.matches[0].touches, 4);
+  assert.equal(scanned.matches[0].state, "REPEAT_CONTACT");
+});
+
+test("repeat visits work in the opposite direction on rising support", () => {
+  const sequence = [...PATTERN, 46, 48, 43, 40].map(value => 100 - value);
+  const result = dashboard(sequence);
+  assert.equal(result.support.touches[3].pivot.index, 25);
+  assert.equal(result.supportFollowUp.state, "REBOUNDED");
+  assert.equal(result.supportFollowUp.event.index, 26);
+});
+
+test("crossing attempts, returns and direct breaks are independent of contact count", () => {
+  const firstAttempt = PATTERN.with(18, 54).with(19, 54.1);
+  const values = [...firstAttempt, 46, 49];
+  const live = dashboard(values, { lastFinalized: 24 }).signalLine;
+  assert.equal(live.state, "BREAKOUT_CANDIDATE");
+  assert.equal(live.events.at(-1).finalized, false);
+  const revised = dashboard([...firstAttempt, 46, 47.8], { lastFinalized: 24 }).resistance;
+  assert.equal(revised.attempts, 1);
+  assert.equal(revised.touches.length, 4);
+  const line = dashboard(values).archivedResistance.find(l => l.start.index === 3 && l.end.index === 11);
+  assert.equal(line.touches.length, 3);
+  assert.deepEqual(line.events.filter(e => ["attempt", "return", "break"].includes(e.kind))
+    .map(e => [e.kind, e.ordinal, e.index]), [
+    ["attempt", 1, 19], ["return", 1, 20], ["attempt", 2, 25], ["break", 2, 25],
+  ]);
+});
+
+test("breakout evidence freezes the price high known before the break and excludes later highs", () => {
+  const values = [...PATTERN.slice(0, 17), 57, 58, 59, 60, 61];
+  const options = { highs: { 10: 150, 17: 155, 18: 165 }, closes: { 17: 152 } };
+  const before = dashboard(values.slice(0, 18), { ...options, lastFinalized: 16 });
+  assert.equal(before.breakoutContext.finalized, false);
+  assert.equal(before.breakoutContext.priceState, "crossed");
+  const later = dashboard(values, options);
+  assert.equal(later.breakoutContext.previousHigh.index, 10);
+  assert.equal(later.priceContext.previousHigh.index, 18);
+  assert.equal(later.priceContext.priceState, "below");
+  assert.deepEqual(later.breakoutContext, dashboard(values.slice(0, 18), options).priceContext);
+});
+
+test("5,3,3 K measures elapsed bars and reverse steps without assuming a time cutoff", () => {
+  const closes = [0,0,0,0,0,0,0,60,90,0,40,100,100];
+  const result = dashboard(closes.map(() => 50), {
+    highs: closes.map(() => 100), lows: closes.map(() => 0), closes,
+  });
+  assert.deepEqual(result.priceContext.traversal, {
+    direction: "up", start: FROM + DAY * 7, end: FROM + DAY * 12, bars: 5, reversals: 1,
+  });
+});
+
+test("a new competing line cannot hide the previous leading resistance breaking on the current bar", () => {
+  const values = [...PATTERN.with(19, 54.7), 46];
+  const prior = dashboard(values).resistance;
+  assert.deepEqual([prior.start.index, prior.end.index], [3, 11]);
+  for (const lastFinalized of [24, 25]) {
+    const result = dashboard([...values, 49], { lastFinalized });
+    assert.equal(result.state, lastFinalized === 24 ? "BREAKOUT_CANDIDATE" : "BREAKOUT_CONFIRMED");
+    assert.deepEqual([result.signalLine.start.index, result.signalLine.end.index], [3, 11]);
+  }
+});

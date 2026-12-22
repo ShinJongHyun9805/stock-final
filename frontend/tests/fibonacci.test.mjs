@@ -14,7 +14,7 @@ execFileSync(process.execPath, [
   fileURLToPath(new URL("../src/entities/dashboard/fibonacci.ts", import.meta.url)),
   fileURLToPath(new URL("../src/entities/dashboard/fibonacciAnchors.ts", import.meta.url)),
 ]);
-const { selectFibonacciPivots, fibonacciLevels } = (await import(pathToFileURL(join(output, "fibonacci.js")))).default;
+const { selectFibonacciPivots, fibonacciLevels, extensionLevels, selectFibonacciExtension } = (await import(pathToFileURL(join(output, "fibonacci.js")))).default;
 const bars = Array.from({ length: 42 }, (_, time) => {
   let close = 105;
   if (time >= 16) close = 120 - (time - 16) * 3;
@@ -124,4 +124,45 @@ test("invalid dates or inverted waves cannot be committed; a missing C can be pi
   const { points, error } = moveFibonacciAnchor({ bottom: original.bottom }, "rebound", bars[32]);
   assert.equal(error, undefined);
   assert.deepEqual(points.rebound, { time: 32, value: bars[32].high });
+});
+
+test("regular and log projections keep retracement and extension ratios distinct", () => {
+  const levels = fibonacciLevels(10000, 20000, true, true);
+  assert.deepEqual(levels.map(l => l.ratio), [0, .236, .382, .5, .618, .786, 1, 1.272, 1.382, 1.414, 1.618, 2.618]);
+  assert.equal(Math.round(levels.find(l => l.ratio === .5).price), 14142);
+  assert.deepEqual(extensionLevels(10000, 12000, 11000).map(l => l.price),
+    [11000, 11500, 12000, 12500, 13000, 14236, 16236]);
+  assert.deepEqual(extensionLevels(12000, 10400, 13000).slice(0, 5).map(l => l.price),
+    [13000, 12600, 12200, 11800, 11400]);
+  assert.equal(extensionLevels(200, 100, 120, true)[4].price, 60);
+  assert.ok(extensionLevels(200, 100, 120).every(l => l.price > 0));
+});
+
+const swing = bars.map(bar => ({ ...bar }));
+swing[8] = { ...swing[8], low: 100 };
+swing[39] = { time: 39, low: 104, close: 105, high: 112 };
+swing[40] = { time: 40, low: 105, close: 111, high: 112 };
+swing[41] = { time: 41, low: 110, close: 116, high: 117 };
+
+test("a wick and an open breakout do not establish C, a close locks the line price", () => {
+  assert.equal(selectFibonacciExtension(swing, 39), undefined);
+  const first = selectFibonacciExtension(swing, 40);
+  assert.deepEqual([first.a.index, first.b.index, first.second.index, first.c.index], [8, 16, 32, 40]);
+  assert.equal(first.c.value, 109);
+  assert.equal(first.next.ratio, .25);
+  const later = selectFibonacciExtension(swing, 41);
+  assert.deepEqual(later.c, first.c);
+  assert.equal(later.reached.ratio, .25);
+  assert.equal(selectFibonacciExtension(swing, 40, true).c.value, 121 * (113 / 121) ** 1.5);
+});
+
+test("rising lows produce downside targets and a close back inside clears progress", () => {
+  const inverse = swing.map(({ time, close, high, low }) =>
+    ({ time, close: 220 - close, high: 220 - low, low: 220 - high }));
+  const result = selectFibonacciExtension(inverse, 41);
+  assert.equal(result.direction, -1);
+  assert.equal(result.c.value, 111);
+  assert.equal(result.reached.ratio, .25);
+  inverse.push({ time: 42, high: 115, low: 102, close: 114 });
+  assert.equal(selectFibonacciExtension(inverse, 42).reached, undefined);
 });

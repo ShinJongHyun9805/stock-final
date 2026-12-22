@@ -133,15 +133,26 @@ function analysisVisuals(analysis: RsiPivotAnalysis, time: number | undefined, i
   }
   if (time !== undefined && resistance) {
     lines.push(segment("resistance", resistance.start, { time, value: trendValue(resistance, index) }, RSI_COLORS.resistance));
-    labels.push(
-      anchorLabel("resistance-first", resistance.start, "H1", "첫 번째 확정 RSI 고점"),
-      anchorLabel("resistance-second", resistance.end, "H2", "두 번째 확정 RSI 고점"),
-    );
-    const third = resistance.touches[2];
-    if (third) {
-      const point = third.pivot ?? { ...third, value: trendValue(resistance, third.index) };
-      labels.push(anchorLabel("resistance-third", point, "H3", third.pivot ? "세 번째 피벗 확정" : "세 번째 터치"));
-    }
+  }
+
+  const date = barDateFormat(analysis.timeframe);
+  function markContacts(line: NonNullable<typeof resistance>, upper: boolean, historical = false) {
+    const prefix = upper ? "H" : "L";
+    const name = upper ? "저항선" : "지지선";
+    const color = historical ? RSI_COLORS.archived : upper ? RSI_COLORS.resistance : RSI_COLORS.support;
+    line.touches.forEach((touch, i) => {
+      const point = touch.pivot ?? { ...touch, value: trendValue(line, touch.index) };
+      const confirmed = touch.pivot?.confirmedAt;
+      const status = confirmed ? `피벗 확정 ${date.format(confirmed.time)}` : "피벗 미확정";
+      const text = `${prefix}${i + 1}${confirmed ? "" : "?"}`;
+      const style = upper ? "label_down" : "label_up";
+      if (labels.some(label => !label.overlay && label.x === point.time && label.style === style)) return;
+      labels.push({
+        ...anchorLabel(`${name}-${line.start.time}-${line.end.time}-${i}`, point, text,
+          `${historical ? "종료된 " : ""}${name} ${i + 1}차 접촉 ${date.format(touch.time)} · ${status}`),
+        style, color: `${color}aa`,
+      });
+    });
   }
 
   function drawDivergence(signal: DivergenceSignal, id: string, color: string, dashed = false) {
@@ -151,7 +162,6 @@ function analysisVisuals(analysis: RsiPivotAnalysis, time: number | undefined, i
     );
   }
   drawBearishPatterns(analysis, lines, labels);
-  const date = barDateFormat(analysis.timeframe);
   let lastLowTime: number | undefined;
   let lowNumber = 0;
   for (const signal of analysis.divergenceHistory) {
@@ -195,6 +205,9 @@ function analysisVisuals(analysis: RsiPivotAnalysis, time: number | undefined, i
   if (supportFollowUp?.l3Candidate) {
     drawRecovery(labels, "support", { l3Candidate: supportFollowUp.l3Candidate, event: supportFollowUp.event });
   }
+  if (resistance) markContacts(resistance, true);
+  if (support) markContacts(support, false);
+  if (archived && (!resistance || archived === analysis.signalLine)) markContacts(archived, true, true);
   return { lines, labels };
 }
 

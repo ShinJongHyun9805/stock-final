@@ -77,6 +77,10 @@ const fallbackMenus: MenuItem[] = [
     displayOrder: 4,
     active: true,
   },
+  {
+    id: 8, code: "LESSON_5", name: "5강 이평선 쌍봉", path: "/lesson-5",
+    iconName: "ChartNoAxesCombined", displayOrder: 5, active: true,
+  },
 ];
 
 const menuIconMap: Record<string, LucideIcon> = {

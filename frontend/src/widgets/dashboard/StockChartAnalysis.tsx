@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType, type ChangeEvent, type FormEvent } from "react";
 import { BarChart3, ChevronDown, ChevronLeft, ChevronRight, Search, Trash2 } from "lucide-react";
 import { useAuth } from "@/src/entities/auth/AuthContext";
 import { getDailyCandles, getStockName, searchStockTickers } from "@/src/entities/dashboard/api";
@@ -21,15 +21,19 @@ interface CandleRequest {
 }
 
 const PAGE_BUTTON = "grid size-8 place-items-center rounded-md border border-[#353535] bg-[#181818] text-gray-200 hover:border-emerald-600 disabled:opacity-40";
-export function StockChartAnalysis() {
+interface ChartLookupProps {
+  lessonChart?: ComponentType<{ symbol: string; candles: DailyCandle[] }>;
+}
+
+export function StockChartAnalysis({ lessonChart }: ChartLookupProps = {}) {
   const { user } = useAuth();
   const ticker = useSearchParams().get("ticker")?.trim().toUpperCase() ?? "";
   const initialTicker = SYMBOL_PATTERN.test(ticker) ? ticker : "";
-  return user ? <StockChartAnalysisPanel key={`${user.id}:${initialTicker}`} userId={user.id} initialTicker={initialTicker} /> : null;
+  return user ? <StockChartAnalysisPanel lessonChart={lessonChart} key={`${user.id}:${initialTicker}`} userId={user.id} initialTicker={initialTicker} /> : null;
 }
 
-function StockChartAnalysisPanel({ userId, initialTicker }: { userId: number; initialTicker: string }) {
-  const storageKey = `stock:dashboard:chart-symbols:v1:${userId}`;
+function StockChartAnalysisPanel({ userId, initialTicker, lessonChart: LessonChart }: ChartLookupProps & { userId: number; initialTicker: string }) {
+  const storageKey = `stock:${LessonChart ? "lesson5" : "dashboard"}:chart-symbols:v1:${userId}`;
   const [symbol, setSymbol] = useState("");
   const [pages, setPages] = useState(() => {
     const saved = readChartPages(storageKey);
@@ -239,7 +243,7 @@ function StockChartAnalysisPanel({ userId, initialTicker }: { userId: number; in
           </span>
           <div>
             <h2 id="stock-analysis-title" className="text-sm font-semibold text-white">종목 차트 분석</h2>
-            <p className="mt-1 text-xs text-gray-400">토스증권 일봉 · 분봉</p>
+            <p className="mt-1 text-xs text-gray-400">토스증권 일봉{!LessonChart && " · 분봉"}</p>
           </div>
         </div>
         <form className="flex w-full gap-2 sm:w-auto" onSubmit={lookup}>
@@ -255,7 +259,7 @@ function StockChartAnalysisPanel({ userId, initialTicker }: { userId: number; in
           </button>
         </form>
       </header>
-      <RsiPivotScanner markets={markets} names={pages.names} onOpenChart={openChart} />
+      {!LessonChart && <RsiPivotScanner markets={markets} names={pages.names} onOpenChart={openChart} />}
 
       {choices?.query === symbol.trim() && (
         <div className="space-y-2 border-b border-[#2a2a2a] px-4 py-3 sm:px-5">
@@ -303,7 +307,9 @@ function StockChartAnalysisPanel({ userId, initialTicker }: { userId: number; in
               차트 삭제
             </button>
           </nav>
-          {market ? (
+          {market && LessonChart ? (
+            <LessonChart symbol={activeSymbol} key={`${activeSymbol}:${market.revision}`} candles={market.candles} />
+          ) : market ? (
             <StockChartWorkspace key={`${activeSymbol}:${market.revision}`} symbol={activeSymbol} name={activeName}
               candles={market.candles} />
           ) : pageError ? (
@@ -321,7 +327,7 @@ function StockChartAnalysisPanel({ userId, initialTicker }: { userId: number; in
         </>
       ) : (
         <p role="status" className="grid min-h-28 place-items-center px-4 text-center text-sm text-gray-400">
-          {isLoading ? "종목의 일봉을 불러오는 중입니다." : "종목을 조회하면 일봉 차트와 보조지표가 표시됩니다."}
+          {isLoading ? "종목의 일봉을 불러오는 중입니다." : LessonChart ? "종목을 조회하면 이평선 쌍봉과 다음 5이평 조건이 표시됩니다." : "종목을 조회하면 일봉 차트와 보조지표가 표시됩니다."}
         </p>
       )}
     </section>

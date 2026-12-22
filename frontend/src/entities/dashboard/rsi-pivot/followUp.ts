@@ -49,6 +49,13 @@ export function followSupport(
     return distance !== null && (line.state === "BREAKOUT_CONFIRMED" || distance < -touchTolerance) &&
       distanceFromLine(line, rsi.at(-1) ?? null, bars.length - 1) !== null;
   });
+  // A newer visit on the active support must not be masked by an old line's recovery.
+  if (active && broken?.endedAt && active.events.length && active.formedAt.index <= broken.endedAt.index) {
+    const current = trackSupport(bars, rsi, active, lastFinalized, settings);
+    const previous = trackSupport(bars, rsi, broken, lastFinalized, settings);
+    if (current && (!previous || current.event.index >= previous.event.index)) return current;
+    return previous;
+  }
   if (active && (!broken?.endedAt || active.formedAt.index > broken.endedAt.index)) {
     const current = trackSupport(bars, rsi, active, lastFinalized, settings);
     if (current || !broken?.endedAt || active.end.index < broken.endedAt.index) return current;
