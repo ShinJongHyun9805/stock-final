@@ -17,6 +17,7 @@ export interface ScanMatch {
   divergence: "confirmed" | "candidate" | null;
   bearishDivergence: "confirmed" | "candidate" | null;
   state: TrendState;
+  touches: number;
   priority: number;
   score: number;
 }
@@ -30,15 +31,17 @@ export interface ScanResult {
 export type ScanMessage = { result: ScanResult } | { error: string };
 
 const TOUCH_STATES: ReadonlySet<TrendState> = new Set([
+  "REPEAT_CONTACT", "REPEAT_CONFIRMED", "REPEAT_REJECTED",
   "THIRD_TOUCH_CONTACT", "THIRD_TOUCH_CONFIRMED", "THIRD_TOUCH_REJECTED",
 ]);
 const BREAKOUT_STATES: ReadonlySet<TrendState> = new Set(["BREAKOUT_CANDIDATE", "BREAKOUT_CONFIRMED"]);
 
 function rank({ state, divergence, bearishDivergence, signalLine, barTime }: RsiPivotAnalysis): number {
-  if (divergence.bullish && state === "APPROACHING_THIRD_TOUCH") return 1;
+  const approaching = state === "APPROACHING_THIRD_TOUCH" || state === "APPROACHING_REPEAT";
+  if (divergence.bullish && approaching) return 1;
   if (divergence.bullish && TOUCH_STATES.has(state)) return 2;
   if (divergence.bullish) return 3;
-  if (state === "APPROACHING_THIRD_TOUCH" || TOUCH_STATES.has(state) ||
+  if (approaching || TOUCH_STATES.has(state) ||
       (BREAKOUT_STATES.has(state) && (!signalLine?.endedAt || signalLine.endedAt.time === barTime))) return 4;
   if (divergence.candidate) return 5;
   if (bearishDivergence.confirmed) return 6;
@@ -62,7 +65,7 @@ export function scanRsiMarkets(markets: readonly ScanMarket[]): ScanResult {
       symbol, name, barTime: analysis.barTime, rsi: analysis.currentRsi, distance: analysis.distance,
       divergence: analysis.divergence.bullish ? "confirmed" : analysis.divergence.candidate ? "candidate" : null,
       bearishDivergence: analysis.bearishDivergence.confirmed ? "confirmed" : analysis.bearishDivergence.candidate ? "candidate" : null,
-      state: analysis.state, priority, score: analysis.signalLine?.score ?? 0,
+      state: analysis.state, touches: analysis.signalLine?.touches.length ?? 0, priority, score: analysis.signalLine?.score ?? 0,
     });
   }
 

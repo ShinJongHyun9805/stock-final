@@ -1,6 +1,6 @@
 import type { Vela } from "@luxalgo/vela";
 import type { DrawingBox, DrawingLabel, DrawingLine, NativeIndicatorContext, NativeIndicatorDescriptor } from "@luxalgo/vela/plugin";
-import { fibonacciLevels, selectFibonacciPivots, FIBONACCI_SPAN } from "@/src/entities/dashboard/fibonacci";
+import { fibonacciLevels, selectFibonacciExtension, selectFibonacciPivots, FIBONACCI_SPAN } from "@/src/entities/dashboard/fibonacci";
 import { locateManualAnchors, moveFibonacciAnchor, parseManualAnchors, type AnchorKey, type ManualAnchors } from "@/src/entities/dashboard/fibonacciAnchors";
 import type { AnalysisBar, Pivot } from "@/src/entities/dashboard/rsi-pivot/model";
 import { barDateFormat, type ChartTimeframe } from "@/src/entities/dashboard/timeframe";
@@ -12,12 +12,14 @@ export const FIBONACCI_WAVES = [
   { key: "down", label: "하락파동 · 반등 저항", color: "#e9a969" },
   { key: "up", label: "상승파동 · 조정 지지", color: "#70cbb7" },
 ] as const;
-export interface FibonacciOptions { down: boolean; up: boolean }
-export const FIBONACCI_DEFAULTS: FibonacciOptions = { down: true, up: true };
+export interface FibonacciOptions { down: boolean; up: boolean; extension: boolean; outer: boolean }
+export const FIBONACCI_DEFAULTS: FibonacciOptions = { down: true, up: true, extension: true, outer: false };
 
 export interface FibonacciReadout {
   points: Partial<Record<AnchorKey, { date: string; price: string; provisional: boolean }>>;
   notice: string;
+  log?: boolean;
+  extension?: string;
 }
 
 interface Binding {
@@ -30,6 +32,7 @@ interface Binding {
   reportError: (message: string) => void;
   manual?: ManualAnchors;
   displayed?: ManualAnchors;
+  log?: boolean;
   refresh?: () => void;
 }
 const bindings = new WeakMap<Vela["data"], Binding>();
@@ -61,7 +64,19 @@ export function bindFibonacciStudy(chart: Vela, symbol: string, binding: Binding
   }
   restore();
   bindings.set(chart.data, binding);
+  binding.log = chart.renderer.get("logScale") === true;
+  function syncScale() {
+    const log = chart.renderer.get("logScale") === true;
+    if (binding.log === log) return;
+    binding.log = log;
+    binding.refresh?.();
+  }
+  const unsubscribe = chart.renderer.onConfigChanged(syncScale);
   return {
+    toggleScale() {
+      chart.renderer.set("logScale", !binding.log);
+      syncScale();
+    },
     configure(options: FibonacciOptions) {
       binding.options = options;
       binding.refresh?.();
@@ -72,7 +87,10 @@ export function bindFibonacciStudy(chart: Vela, symbol: string, binding: Binding
     },
     reset: () => save(),
     refresh: () => binding.refresh?.(),
-    stop: () => bindings.delete(chart.data),
+    stop() {
+      unsubscribe();
+      bindings.delete(chart.data);
+    },
   };
 }
 
@@ -85,19 +103,20 @@ export const fibonacciStudy: NativeIndicatorDescriptor = {
     function render() {
       if (!binding || !context) return;
       const bars = context.bars();
-      const { down, up } = binding.options;
+      const { down, up, extension, outer } = binding.options;
+      const log = binding.log ?? false;
       const lines: DrawingLine[] = [];
       const boxes: DrawingBox[] = [];
       const labels: DrawingLabel[] = [];
       const last = bars.at(-1);
-      if (!last || (!down && !up)) {
+      if (!last || (!down && !up && !extension)) {
         context.emit({ boxes, lines, labels });
-        binding.report({ points: {}, notice: "" });
+        binding.report({ points: {}, notice: "", log });
         return;
       }
       const manual = binding.manual;
-      const points = manual ? locateManualAnchors(manual, bars) : selectFibonacciPivots(bars,
-        context.live ? binding.timing().completedThrough : Infinity);
+      const through = context.live ? binding.timing().completedThrough : Infinity;
+      const points = manual ? locateManualAnchors(manual, bars) : selectFibonacciPivots(bars, through);
       binding.displayed = points;
       const { peak, bottom, rebound } = points;
       const summary: string[] = [];
@@ -123,7 +142,7 @@ export const fibonacciStudy: NativeIndicatorDescriptor = {
           style: "dashed", width: 2, arrowLeft: false, arrowRight: false,
         };
         lines.push(base);
-        const levels = fibonacciLevels(start.value, end.value);
+        const levels = fibonacciLevels(start.value, end.value, log, outer);
         const rightEdge = wave.key === "up" ? end.index + RISING_WAVE_PADDING_BARS : end.index;
         const labelIndex = wave.key === "up" ? rightEdge : start.index;
         for (const [i, { ratio, price, color }] of levels.entries()) {
@@ -155,10 +174,42 @@ export const fibonacciStudy: NativeIndicatorDescriptor = {
       }
       if (down && !(peak && bottom)) summary.push(manual ? "A·B 기준점 확인 필요" : "하락파동 확정 대기");
       if (up && !rebound) summary.push(manual ? "C 기준점 선택 가능" : "반등 고점 대기");
-      if (manual && Object.values(points).length < Object.keys(manual).length)
+      if ((up || down) && manual && Object.values(points).length < Object.keys(manual).length)
         summary.push("조회 범위 밖에 저장된 기준점이 있습니다.");
+      let detail: string | undefined;
+      if (extension) {
+        const result = selectFibonacciExtension(bars, through, log);
+        detail = "확정된 두 고점의 하락선 돌파 또는 두 저점의 상승선 이탈 대기 중";
+        if (result) {
+          const { a, b, c, direction, levels, reached, next } = result;
+          const color = direction > 0 ? "#67e8f9" : "#fda4af";
+          const name = direction > 0 ? "상방 확장" : "하방 확장";
+          const price = (value: number) => formatCandlePrice(value, currency);
+          const date = (time: number) => timeframe === "1D"
+            ? new Date(time).toISOString().slice(0, 10) : barDateFormat(timeframe).format(time);
+          const status = reached ? '마감 기준 ' + reached.ratio + ' 통과' : "마감 기준 확장 시작점 안쪽으로 복귀";
+          detail = [name, ...[a, b, c].map((point, i) => 'ABC'[i] + ' ' + date(point.time) + ' ' + price(point.value)),
+            status, next && reached ? '다음 ' + next.ratio + ' (' + price(next.price) + ')' : ''].filter(Boolean).join(" · ");
+          const base: DrawingLine = {
+            id: "fib-ext-wave", paneId: "", xloc: "bar_index", x1: a.index, y1: a.value,
+            x2: b.index, y2: b.value, extend: "none", color, invisible: false,
+            style: "dashed", width: 1, arrowLeft: false, arrowRight: false,
+          };
+          lines.push(base, { ...base, id: "fib-ext-boundary", x1: b.index, y1: b.value, x2: c.index, y2: c.value });
+          const edge = bars.length + 6;
+          for (const { ratio, price: value } of levels) {
+            const id = 'fib-ext-' + ratio;
+            const text = (ratio === 0 ? '확장 C' : '확장 ' + ratio) + ' (' + price(value) + ')';
+            lines.push({ ...base, id, x1: c.index, x2: edge, y1: value, y2: value,
+              style: ratio === 0.25 ? "solid" : "dashed", width: ratio === 0.25 ? 2 : 1 });
+            labels.push({ id, paneId: "", xloc: "bar_index", x: edge, y: value, yloc: "price",
+              style: "text_outline", size: "tiny", textAlign: "right", textColor: color,
+              fontFamily: "default", text, tooltip: name + ' · ' + text });
+          }
+        }
+      }
       context.emit({ boxes, lines, labels });
-      binding.report({ points: displayedPoints, notice: summary.join(" · ") });
+      binding.report({ points: displayedPoints, notice: summary.join(" · "), log, extension: detail });
     }
     function detach() {
       if (binding?.refresh === render) binding.refresh = undefined;

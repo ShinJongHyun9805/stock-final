@@ -1,3 +1,4 @@
+import { priceContext } from "./priceContext";
 import type { ChartTimeframe } from "../timeframe";
 import type { DailyCandle } from "../model";
 import { findDivergence } from "./divergence";
@@ -43,7 +44,7 @@ export function analyzeRsiPivots(
   const latestArchived = resistance.archived[0];
   const currentEvent = latestArchived?.endedAt?.index === last ? latestArchived : null;
   const selected = resistance.active;
-  const display = currentEvent?.state === "BREAKOUT_CONFIRMED" && (!selected || currentEvent.score > selected.score)
+  const display = currentEvent?.state === "BREAKOUT_CONFIRMED" && (!selected || currentEvent === resistance.previous || currentEvent.score > selected.score)
     ? currentEvent
     : selected ?? currentEvent ?? resistance.provisionalInvalidation ?? latestArchived;
   const resistanceValue = display && display.state !== "INVALIDATED" &&
@@ -52,9 +53,13 @@ export function analyzeRsiPivots(
   const stochasticLine = display?.state === "BREAKOUT_CANDIDATE" ? display : confirmedBreakout;
   const patterns = bearishPatterns(highs.history, rsiHighs.confirmed, rsiLows.confirmed, bars, values, lastFinalized, settings);
   return {
+    priceContext: settings.repeatTouches ? priceContext(bars, priceHighs.confirmed, last, lastFinalized, settings.lookback) : null,
+    breakoutContext: settings.repeatTouches && stochasticLine?.breakoutAt
+      ? priceContext(bars, priceHighs.confirmed, stochasticLine.breakoutAt.index, lastFinalized, settings.lookback) : null,
     symbol, timeframe, asOf: asOf ?? barTime, barTime, barFinalized: last >= 0 && last === lastFinalized,
     rsiPeriod: settings.rsiPeriod, currentRsi, resistanceValue,
     distance: currentRsi === null || resistanceValue === null ? null : resistanceValue - currentRsi,
+    resistanceHistory: resistance.history, supportHistory: support.history,
     resistance: selected, support: support.active, archivedResistance: resistance.archived, signalLine: display ?? null,
     supportFollowUp: followSupport(
       bars, values, support.active ?? support.provisionalInvalidation, support.archived, lastFinalized, settings),

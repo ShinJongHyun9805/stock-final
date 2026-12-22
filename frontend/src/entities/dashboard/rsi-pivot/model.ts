@@ -12,6 +12,7 @@ export type Sample = number | null;
 export const SHORT_STOCHASTIC_PERIODS = { kLength: 5, kSmoothing: 3, dLength: 3 };
 
 export const RSI_PIVOT_SETTINGS = {
+  repeatTouches: false,
   rsiPeriod: 14,
   lookback: 120,
   left: 3,
@@ -34,7 +35,7 @@ export const RSI_PIVOT_SETTINGS = {
 };
 
 // Keep historical ETF ranking and backtest calculations on the original 7 bars.
-export const DASHBOARD_RSI_SETTINGS = { ...RSI_PIVOT_SETTINGS, left: 2, right: 2 };
+export const DASHBOARD_RSI_SETTINGS = { ...RSI_PIVOT_SETTINGS, repeatTouches: true, left: 2, right: 2 };
 export const DASHBOARD_PIVOT_WIDTH = DASHBOARD_RSI_SETTINGS.left + 1 + DASHBOARD_RSI_SETTINGS.right;
 
 export type RsiPivotSettings = typeof RSI_PIVOT_SETTINGS;
@@ -67,6 +68,10 @@ export type TrendState =
   | "THIRD_TOUCH_CONTACT"
   | "THIRD_TOUCH_CONFIRMED"
   | "THIRD_TOUCH_REJECTED"
+  | "APPROACHING_REPEAT"
+  | "REPEAT_CONTACT"
+  | "REPEAT_CONFIRMED"
+  | "REPEAT_REJECTED"
   | "BREAKOUT_CANDIDATE"
   | "BREAKOUT_CONFIRMED"
   | "INVALIDATED";
@@ -79,7 +84,17 @@ export interface TouchEvent {
   pivot: Pivot | null;
 }
 
+export interface LineEvent extends Point {
+  ledPreviously?: boolean;
+  kind: "approach" | "contact" | "reaction" | "pivot" | "attempt" | "return" | "break";
+  ordinal: number;
+  finalized: boolean;
+  lineValue: number;
+}
+
 export interface Trendline {
+  events: LineEvent[];
+  attempts: number;
   start: Pivot;
   end: Pivot;
   slope: number;
@@ -159,7 +174,19 @@ export interface BreakdownFollowUp {
   priceLow: (Point & { finalized: boolean }) | null;
 }
 
+export interface PriceContext {
+  time: number;
+  finalized: boolean;
+  close: number;
+  previousHigh: Pivot | null;
+  priceState: "crossed" | "above" | "below" | null;
+  k: Sample;
+  traversal: { direction: "up" | "down"; start: number; end: number; bars: number; reversals: number } | null;
+}
+
 export interface RsiPivotAnalysis {
+  priceContext: PriceContext | null;
+  breakoutContext: PriceContext | null;
   symbol: string;
   timeframe: ChartTimeframe;
   asOf: number | null;
@@ -175,6 +202,8 @@ export interface RsiPivotAnalysis {
   breakoutFollowUp: BreakoutFollowUp | null;
   breakoutStochastic: BreakoutStochastic | null;
   archivedResistance: Trendline[];
+  resistanceHistory: Trendline[];
+  supportHistory: Trendline[];
   signalLine: Trendline | null;
   state: TrendState;
   reasons: string[];
