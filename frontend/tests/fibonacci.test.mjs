@@ -131,7 +131,9 @@ test("regular and log projections keep retracement and extension ratios distinct
   assert.deepEqual(levels.map(l => l.ratio), [0, .236, .382, .5, .618, .786, 1, 1.272, 1.382, 1.414, 1.618, 2.618]);
   assert.equal(Math.round(levels.find(l => l.ratio === .5).price), 14142);
   assert.deepEqual(extensionLevels(10000, 12000, 11000).map(l => l.price),
-    [11000, 11500, 12000, 12500, 13000, 14236, 16236]);
+    [11000, 11500, 12000, 12500, 13000, 14000, 14236, 16236]);
+  assert.equal(extensionLevels(12000, 10400, 13000).find(l => l.ratio === 1.5).price, 10600);
+  assert.equal(extensionLevels(400, 100, 120, true).find(l => l.ratio === 1.5).price, 15);
   assert.deepEqual(extensionLevels(12000, 10400, 13000).slice(0, 5).map(l => l.price),
     [13000, 12600, 12200, 11800, 11400]);
   assert.equal(extensionLevels(200, 100, 120, true)[4].price, 60);
@@ -154,6 +156,13 @@ test("a wick and an open breakout do not establish C, a close locks the line pri
   assert.deepEqual(later.c, first.c);
   assert.equal(later.reached.ratio, .25);
   assert.equal(selectFibonacciExtension(swing, 40, true).c.value, 121 * (113 / 121) ** 1.5);
+});
+
+test("extension progress includes 1.5 between 1 and 1.618", () => {
+  const at = close => selectFibonacciExtension([...swing.slice(0, 42), { time: 42, high: 142, low: 115, close }], 42);
+  assert.equal(at(131).next.ratio, 1.5);
+  assert.equal(at(141).reached.ratio, 1.5);
+  assert.equal(at(141).next.ratio, 1.618);
 });
 
 test("rising lows produce downside targets and a close back inside clears progress", () => {

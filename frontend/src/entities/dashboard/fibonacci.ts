@@ -96,7 +96,7 @@ export function fibonacciLevels(start: number, end: number, log = false, outer =
 }
 
 export function extensionLevels(a: number, b: number, c: number, log = false) {
-  return [0, 0.25, 0.5, 0.75, 1, 1.618, 2.618].map(ratio => ({
+  return [0, 0.25, 0.5, 0.75, 1, 1.5, 1.618, 2.618].map(ratio => ({
     ratio, price: project(c, a, b, ratio, log),
   })).filter(level => Number.isFinite(level.price) && level.price > 0);
 }

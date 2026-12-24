@@ -19,6 +19,7 @@ import { bindRsiPivotStudy, RSI_STUDY_TYPE } from "./rsiPivotStudy";
 import { ChartControls } from "./ChartControls";
 
 const PRICE_DIRECTION_COLORS = { upColor: "#f04452", downColor: "#3182f6" };
+const DEFAULT_LOG_SCALE = true;
 const RUN_TIMEOUT_MS = 12_000;
 const TRADE_DATE_FORMAT = new Intl.DateTimeFormat("ko-KR", { dateStyle: "long", timeZone: "UTC" });
 const TRADE_TIME_FORMAT = new Intl.DateTimeFormat("ko-KR", { timeStyle: "medium", timeZone: "Asia/Seoul" });
@@ -169,7 +170,7 @@ function ChartView({ symbol, name, candles, timeframe, requestedAt, preferences,
   const [fibEditError, setFibEditError] = useState("");
   const [fibTarget, setFibTarget] = useState<AnchorKey | "">("");
   const fibTargetRef = useRef<AnchorKey | "">("");
-  const [fibSummary, setFibSummary] = useState<FibonacciReadout>({ points: {}, notice: "" });
+  const [fibSummary, setFibSummary] = useState<FibonacciReadout>({ points: {}, notice: "", log: DEFAULT_LOG_SCALE });
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [drawingStorageError, setDrawingStorageError] = useState("");
@@ -258,6 +259,7 @@ function ChartView({ symbol, name, candles, timeframe, requestedAt, preferences,
           symbol,
           timeframe,
           priceStyle: "candles",
+          logScale: DEFAULT_LOG_SCALE,
           height: "100%",
           live: true,
           locale: "ko",
