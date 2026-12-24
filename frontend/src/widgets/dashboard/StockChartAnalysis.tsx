@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ComponentType, type ChangeEvent, type FormEvent } from "react";
-import { BarChart3, ChevronDown, ChevronLeft, ChevronRight, Search, Trash2 } from "lucide-react";
+import { BarChart3, ChevronLeft, ChevronRight, Search, Trash2 } from "lucide-react";
 import { useAuth } from "@/src/entities/auth/AuthContext";
 import { getDailyCandles, getStockName, searchStockTickers } from "@/src/entities/dashboard/api";
 import type { DailyCandle, StockTickerMatch } from "@/src/entities/dashboard/model";
@@ -140,9 +140,22 @@ function StockChartAnalysisPanel({ userId, initialTicker, lessonChart: LessonCha
       return index === -1 ? current : { ...current, index };
     });
   }, []);
-  const selectPage = useCallback((event: ChangeEvent<HTMLSelectElement>) => {
-    openChart(event.currentTarget.value);
-  }, [openChart]);
+  const activeTab = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const tab = activeTab.current;
+    const strip = tab?.parentElement;
+    if (!tab || !strip) return;
+    const reveal = () => {
+      const left = tab.offsetLeft;
+      const right = left + tab.offsetWidth;
+      if (left < strip.scrollLeft) strip.scrollLeft = left;
+      else if (right > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = right - strip.clientWidth;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(strip);
+    return () => observer.disconnect();
+  }, [activeSymbol, pages.names]);
   const retryPage = useCallback(() => setPageFailure(null), []);
 
   const removeChart = useCallback(() => {
@@ -280,20 +293,30 @@ function StockChartAnalysisPanel({ userId, initialTicker, lessonChart: LessonCha
       {error && <p role="alert" className="px-4 pt-4 text-sm text-red-300 sm:px-5">{error}</p>}
       {activeSymbol ? (
         <>
-          <nav aria-label="종목 차트 페이지" className="flex flex-wrap items-center gap-2 px-4 pt-3 sm:justify-end sm:px-5">
+          <nav aria-label="종목 차트 페이지" className="flex items-center gap-2 px-4 pt-3 sm:px-5">
             <button type="button" aria-label="이전 차트" onClick={previousPage} disabled={pages.index === 0} className={PAGE_BUTTON}>
               <ChevronLeft size={16} aria-hidden="true" />
             </button>
-            <div className="relative min-w-0 max-w-full">
-              <select aria-label="조회한 종목 차트" title={activeLabel} value={activeSymbol} onChange={selectPage}
-                className="h-8 max-w-full cursor-pointer appearance-none truncate rounded-md border border-[#353535] bg-[#181818] pl-2.5 pr-8 text-xs tabular-nums text-gray-200 scheme-dark hover:border-emerald-600">
-                {pages.symbols.map((ticker, index) => (
-                  <option key={ticker} value={ticker}>
-                    {index + 1} / {pages.symbols.length} · {pages.names[ticker] ? `${pages.names[ticker]} (${ticker})` : ticker}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={14} aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+            <div role="group" aria-label="조회한 종목 차트" className="relative flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:thin]">
+              {pages.symbols.map((ticker, index) => {
+                const selected = ticker === activeSymbol;
+                const name = pages.names[ticker];
+                const label = name ? `${name} (${ticker})` : ticker;
+                return (
+                  <button key={ticker} type="button" ref={selected ? activeTab : null}
+                    title={label} aria-current={selected ? "page" : undefined}
+                    onClick={() => openChart(ticker)}
+                    className={`flex h-8 max-w-full shrink-0 cursor-pointer items-center whitespace-nowrap rounded-md border px-2.5 text-xs tabular-nums focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white ${
+                      selected
+                        ? "border-emerald-500 bg-emerald-950 text-emerald-300"
+                        : "border-[#353535] bg-[#181818] text-gray-300 hover:border-emerald-600 hover:text-white"
+                    }`}>
+                    <span className="mr-1 shrink-0">{index + 1} / {pages.symbols.length} ·</span>
+                    {name && <span className="mr-1 truncate">{name}</span>}
+                    <span className="shrink-0">{name ? `(${ticker})` : ticker}</span>
+                  </button>
+                );
+              })}
             </div>
             <span aria-live="polite" aria-atomic="true" className="sr-only">
               {activeLabel} 차트 {pages.index + 1} / {pages.symbols.length} 페이지
@@ -302,9 +325,10 @@ function StockChartAnalysisPanel({ userId, initialTicker, lessonChart: LessonCha
               <ChevronRight size={16} aria-hidden="true" />
             </button>
             <button type="button" onClick={removeChart} title={`${activeLabel} 차트 목록에서 삭제`}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#353535] bg-[#181818] px-2.5 text-xs text-red-300 hover:border-red-500">
+              aria-label={`${activeLabel} 차트 삭제`}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[#353535] bg-[#181818] px-2.5 text-xs text-red-300 hover:border-red-500">
               <Trash2 size={14} aria-hidden="true" />
-              차트 삭제
+              <span className="hidden sm:inline">차트 삭제</span>
             </button>
           </nav>
           {market && LessonChart ? (
