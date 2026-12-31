@@ -39,7 +39,6 @@ CREATE TABLE public.batch_run (
     success_count integer NOT NULL,
     target_date date,
     total_count integer NOT NULL,
-    CONSTRAINT batch_run_batch_type_check CHECK (((batch_type)::text = ANY (ARRAY['ETF_PRICE_COLLECTION'::text, 'ETF_REALTIME_COLLECTION'::text]))),
     CONSTRAINT batch_run_status_check CHECK (((status)::text = ANY ((ARRAY['RUNNING'::character varying, 'SUCCESS'::character varying, 'PARTIAL_FAILED'::character varying, 'FAILED'::character varying])::text[])))
 );
 
@@ -332,5 +331,74 @@ COMMENT ON TABLE public.etf_stock IS 'ETF별로 직접 선정한 현재 대장�
 COMMENT ON COLUMN public.etf_stock.display_order IS 'ETF 내 표시 순서 (1~10), 실제 편입 순위와 구분';
 COMMENT ON COLUMN public.etf_stock.weight IS 'ETF 편입 비중 (%, 5.2는 5.2%, 미확인 시 NULL)';
 COMMENT ON COLUMN public.etf_stock.as_of_date IS '구성종목 및 비중 확인 기준일';
+
+CREATE TABLE IF NOT EXISTS public.etf_watch_stock (
+    etf_id bigint NOT NULL REFERENCES public.etf (etf_id),
+    effective_date date NOT NULL,
+    display_order smallint NOT NULL CHECK (display_order BETWEEN 1 AND 5),
+    stock_symbol varchar(20) NOT NULL REFERENCES public.stock_ticker (symbol),
+    selection_source varchar(16) NOT NULL,
+    weight numeric(9,6),
+    as_of_date date,
+    created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (etf_id, effective_date, display_order),
+    UNIQUE (etf_id, effective_date, stock_symbol),
+    CHECK ((selection_source = 'ETF_STOCK' AND weight IS NOT NULL AND weight > 0 AND weight <= 100
+             AND as_of_date IS NOT NULL AND as_of_date <= effective_date)
+        OR (selection_source = 'THEME_PROXY' AND weight IS NULL AND as_of_date IS NULL))
+);
+
+CREATE INDEX IF NOT EXISTS idx_etf_watch_stock_symbol ON public.etf_watch_stock (stock_symbol);
+COMMENT ON TABLE public.etf_watch_stock IS '미국 일봉 감시용 ETF별 대표주 명단 이력';
+COMMENT ON COLUMN public.etf_watch_stock.effective_date IS '해당 ETF 명단 적용 시작일';
+COMMENT ON COLUMN public.etf_watch_stock.selection_source IS 'ETF_STOCK 저장 비중 기준, THEME_PROXY 테마 관련주';
+COMMENT ON COLUMN public.etf_watch_stock.weight IS '선정 당시 저장된 ETF 편입 비중(%), 테마 관련주는 NULL';
+COMMENT ON COLUMN public.etf_watch_stock.as_of_date IS '비중 자료의 기준일';
+
+CREATE TABLE IF NOT EXISTS public.watch_daily_price (
+    stock_symbol varchar(20) NOT NULL REFERENCES public.stock_ticker(symbol),
+    trade_date date NOT NULL,
+    open_price numeric NOT NULL CHECK (open_price > 0),
+    high_price numeric NOT NULL,
+    low_price numeric NOT NULL CHECK (low_price > 0),
+    close_price numeric NOT NULL CHECK (close_price > 0),
+    volume bigint NOT NULL CHECK (volume >= 0),
+    estimated_turnover numeric GENERATED ALWAYS AS (close_price * volume) STORED,
+    currency varchar(3) NOT NULL CHECK (currency = 'USD'),
+    collected_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (stock_symbol, trade_date),
+    CHECK (high_price >= greatest(open_price, close_price) AND low_price <= least(open_price, close_price))
+);
+
+CREATE TABLE IF NOT EXISTS public.batch_job (
+    job_code varchar(50) PRIMARY KEY,
+    job_name varchar(100) NOT NULL,
+    cron_expression varchar(100),
+    timezone varchar(64),
+    use_yn varchar(1) NOT NULL DEFAULT 'N' CHECK (use_yn IN ('Y','N')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CHECK (use_yn = 'N' OR (cron_expression IS NOT NULL AND timezone IS NOT NULL))
+);
+INSERT INTO public.batch_job(job_code,job_name,cron_expression,timezone,use_yn) VALUES
+    ('WATCH_DAILY_COLLECTION','대표주 일봉 수집','0 5 13,16 * * MON-FRI','America/New_York','N')
+ON CONFLICT (job_code) DO NOTHING;
+
+ALTER TABLE public.batch_run DROP CONSTRAINT IF EXISTS batch_run_batch_type_check,
+    DROP CONSTRAINT IF EXISTS batch_run_status_check,
+    DROP CONSTRAINT IF EXISTS fk_batch_job,
+    ADD COLUMN IF NOT EXISTS legacy_watch_run_id bigint;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_batch_run_watch_legacy ON public.batch_run(legacy_watch_run_id);
+ALTER TABLE public.batch_run
+    ADD CONSTRAINT fk_batch_job FOREIGN KEY(batch_type) REFERENCES public.batch_job(job_code),
+    ADD CONSTRAINT batch_run_status_check CHECK (status IN
+        ('RUNNING','SUCCESS','PARTIAL_FAILED','FAILED','INTERRUPTED','RATE_LIMITED','AUTH_FAILED'));
+-- 주식의 식별자는 문자열 티커다. ETF 숫자 ID를 임의로 만들지 않는다.
+ALTER TABLE public.batch_run_item ALTER COLUMN target_id DROP NOT NULL,
+    DROP CONSTRAINT IF EXISTS fk_batch_item_run,
+    DROP CONSTRAINT IF EXISTS batch_item_target_check;
+ALTER TABLE public.batch_run_item
+    ADD CONSTRAINT fk_batch_item_run FOREIGN KEY(batch_run_id) REFERENCES public.batch_run(batch_run_id),
+    ADD CONSTRAINT batch_item_target_check CHECK (target_id IS NOT NULL OR action_status IN ('WATCH_SAVED','WATCH_FAILED') AND action_status IS NOT NULL);
 
 COMMIT;

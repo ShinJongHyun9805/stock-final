@@ -11,6 +11,7 @@ import { FIBONACCI_ANCHORS, type AnchorKey } from "@/src/entities/dashboard/fibo
 import { FIBONACCI_LEVELS } from "@/src/entities/dashboard/fibonacci";
 import { bindFibonacciStudy, fibonacciStudy, FIBONACCI_DEFAULTS, type FibonacciOptions, type FibonacciReadout } from "./fibonacciStudy";
 import { bindChartDrawingStorage } from "./chartDrawingStorage";
+import { bindMidpoint, MIDPOINT_TYPE, midpointStudy } from "./midpointStudy";
 import { CHART_STUDIES, registerChartStudies } from "./chartStudies";
 import { createLiveChartFeed } from "./liveChartFeed";
 import type { DashboardPineEngine } from "./pineEngine";
@@ -111,6 +112,7 @@ interface StudyPreferences {
   visible: string[];
   inputs: Map<string, Record<string, InputValue>>;
   rsiAuto: boolean;
+  midpoint: boolean;
   waves: FibonacciOptions;
 }
 
@@ -166,6 +168,7 @@ function ChartView({ symbol, name, candles, timeframe, requestedAt, preferences,
   const fibStudy = useRef<ReturnType<typeof bindFibonacciStudy> | null>(null);
   const fibOptionsRef = useRef(preferences?.waves ?? FIBONACCI_DEFAULTS);
   const [fibOptions, setFibOptions] = useState(preferences?.waves ?? FIBONACCI_DEFAULTS);
+  const [midpointText, setMidpointText] = useState("");
   const [manualFib, setManualFib] = useState(false);
   const [fibEditError, setFibEditError] = useState("");
   const [fibTarget, setFibTarget] = useState<AnchorKey | "">("");
@@ -203,6 +206,7 @@ function ChartView({ symbol, name, candles, timeframe, requestedAt, preferences,
     let engine: DashboardPineEngine | undefined;
     let cancelPineRun: (() => void) | undefined;
     let hoveredTime: number | null = null;
+    let midpoint: ReturnType<typeof bindMidpoint> | undefined;
     const liveChart = createLiveChartFeed(symbol, candles, {
       onState: (state) => { if (!disposed) setLiveState(state); },
       onTrade: (trade) => { if (!disposed) setLatestTrade(trade); },
@@ -213,6 +217,7 @@ function ChartView({ symbol, name, candles, timeframe, requestedAt, preferences,
         if (disposed) return;
         rsiStudy.current?.refresh();
         fibStudy.current?.refresh();
+        midpoint?.refresh();
       },
     }, timeframe, requestedAt);
 
@@ -292,6 +297,14 @@ function ChartView({ symbol, name, candles, timeframe, requestedAt, preferences,
         fibStudy.current = fibBinding;
         unsubscribe.push(fibBinding.stop);
         instance.addNativeIndicator(fibonacciStudy.type);
+        if (timeframe === "1D") {
+          nativeRegistry.registerNativeIndicator(midpointStudy);
+          midpoint = bindMidpoint(instance, {
+            currency: candles.at(-1)?.currency ?? "", timing: liveChart.analysisTiming, report: setMidpointText,
+          });
+          unsubscribe.push(midpoint.stop);
+          if (preferences?.midpoint ?? true) instance.addNativeIndicator(MIDPOINT_TYPE);
+        }
         const rsiBinding = bindRsiPivotStudy(instance, liveChart.analysisTiming, setRsiAnalysis);
         rsiStudy.current = rsiBinding;
         if (preferences && !preferences.rsiAuto) rsiBinding.setEnabled(false);
@@ -444,7 +457,9 @@ function ChartView({ symbol, name, candles, timeframe, requestedAt, preferences,
       </div>
 
       <ChartControls timeframe={timeframe} openStudies={!!preferences} pending={pending} lookupError={lookupError}
-        onTimeframe={next => onTimeframe(next, { visible: visibleStudies, inputs: studyInputs.current, rsiAuto: rsiAutoEnabled, waves: fibOptions })}
+        onTimeframe={next => onTimeframe(next, {
+          midpoint: timeframe === "1D" ? visibleStudies.includes(MIDPOINT_TYPE) : preferences?.midpoint ?? true,
+          visible: visibleStudies, inputs: studyInputs.current, rsiAuto: rsiAutoEnabled, waves: fibOptions })}
         ready={ready} visibleStudies={visibleStudies} onStudy={handleToggleStudy}
         rsiAuto={rsiAutoEnabled && rsiVisible} onRsiAuto={handleToggleRsiAuto}
         onScale={() => fibStudy.current?.toggleScale()}
@@ -456,6 +471,9 @@ function ChartView({ symbol, name, candles, timeframe, requestedAt, preferences,
         }} />
       {rsiVisible && rsiAutoEnabled && rsiAnalysis && <RsiPivotReadout result={rsiAnalysis} currency={candles.at(-1)?.currency ?? ""} />}
 
+      {timeframe === "1D" && visibleStudies.includes(MIDPOINT_TYPE) && midpointText && (
+        <p className="px-1 text-xs tabular-nums text-violet-300">{midpointText}</p>
+      )}
       {fibEditError && <p role="alert" className="rounded-md bg-amber-950/40 px-3 py-2 text-xs text-amber-200">{fibEditError}</p>}
       {fibTarget && <div className="flex items-center justify-between gap-3 rounded-md border border-sky-800/70 bg-sky-950/40 px-3 py-2 text-xs text-sky-200">
         <p role="status"><strong>{FIBONACCI_ANCHORS[fibTarget]} 기준점 선택 중</strong> · 아래 가격 차트에서 원하는 캔들을 누르면 해당 봉의 {fibTarget === "bottom" ? "저가" : "고가"}에 맞춰져요.</p>

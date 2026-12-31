@@ -5,6 +5,7 @@ import { FIBONACCI_SPAN } from "@/src/entities/dashboard/fibonacci";
 import { FIBONACCI_ANCHORS, type AnchorKey } from "@/src/entities/dashboard/fibonacciAnchors";
 import { CHART_STUDIES, CHART_STUDY_GROUPS } from "./chartStudies";
 import { FIBONACCI_WAVES, type FibonacciOptions, type FibonacciReadout } from "./fibonacciStudy";
+import { MIDPOINT_COLOR, MIDPOINT_TYPE } from "./midpointStudy";
 import { RSI_STUDY_TYPE } from "./rsiPivotStudy";
 
 type Panel = "studies" | "fibonacci";
@@ -39,7 +40,8 @@ export function ChartControls({ timeframe, pending, lookupError, openStudies, on
   onWave, onScale, manual, readout, target, onTarget, onReset }: Props) {
   const [panel, setPanel] = useState<Panel | null>(openStudies ? "studies" : null);
   const id = useId();
-  const count = CHART_STUDIES.filter(study => visibleStudies.includes(study.type)).length;
+  const midpoint = timeframe === "1D" && visibleStudies.includes(MIDPOINT_TYPE);
+  const count = Number(midpoint) + CHART_STUDIES.filter(study => visibleStudies.includes(study.type)).length;
   const waveSummary = [waves.up && "상승", waves.down && "하락", waves.extension && "확장"].filter(Boolean).join(" · ") || "꺼짐";
   const sections = [
     { key: "studies", title: "차트 지표", icon: SlidersHorizontal, status: ready ? `${count}개 표시` : "준비 중" },
@@ -78,6 +80,16 @@ export function ChartControls({ timeframe, pending, lookupError, openStudies, on
           </div>
         </div>
         {lookupError && <p role="alert" className="text-xs text-red-300">{lookupError}</p>}
+        {timeframe === "1D" && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+            <span className="w-20 font-medium">캔들</span>
+            <button type="button" aria-pressed={midpoint} disabled={!ready} onClick={() => onStudy(MIDPOINT_TYPE)} className={TOGGLE}>
+              <span aria-hidden="true" className="h-0.5 w-3 rounded-full" style={{ backgroundColor: MIDPOINT_COLOR }} />
+              장대양봉 중심선{midpoint && <Check size={12} aria-hidden="true" />}
+            </button>
+            <span>몸통 ≥ 직전 20봉 평균의 2배 · 고저폭의 60% 이상 · 점선은 후보, 실선은 종가 방어</span>
+          </div>
+        )}
         {CHART_STUDY_GROUPS.map(({ label: group, studies }) => (
           <div key={group} role="group" aria-label={group} className="flex flex-col gap-2 sm:flex-row sm:items-baseline">
             <span className="w-20 shrink-0 text-xs font-medium text-zinc-400">{group}</span>

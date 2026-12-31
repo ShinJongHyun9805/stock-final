@@ -75,6 +75,6 @@ test("uses the same period for price direction, turnover growth and group weight
 });
 
 test("daily rotation history uses the same group labels and tickers as the map", () => {
-  const file = new URL("../../backend/src/main/resources/etf-rotation-groups.json", import.meta.url);
+  const file = new URL("../../backend/stock-bo-app/src/main/resources/etf-rotation-groups.json", import.meta.url);
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), groups);
 });
