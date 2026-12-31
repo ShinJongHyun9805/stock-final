@@ -2,10 +2,10 @@
 
 ## 프로젝트 구조
 
-stock은 Java 21, Spring Boot 4, Spring MVC, Spring Data JPA, PostgreSQL을 사용하는 단일 백엔드 모듈이다. Gradle 태스크는 프로젝트 루트에서 실행한다.
+stock은 Java 21, Spring Boot 4, Spring MVC, Spring Data JPA, PostgreSQL을 사용한다. backend 하위 stock-bo-app은 웹 API, stock-batch-app은 독립 Quartz 실행 앱, stock-core는 두 앱이 의존하는 공통 라이브러리다. 앱끼리 직접 의존하지 않는다. Gradle 태스크는 프로젝트 루트에서 실행한다.
 
 ```text
-backend/src/main/java/com/tf/stock/
+backend/stock-bo-app/src/main/java/com/tf/stock/
 ├── handler/api/v1/
 │   ├── na/auth/                    로그인
 │   └── au/{기능}/                  인증이 필요한 API
@@ -24,6 +24,10 @@ backend/src/main/java/com/tf/stock/
 │   └── exception/                  공통 예외와 HTTP 오류 처리
 └── config/                         보안·캐시·비동기 작업 등 Spring 설정
 ```
+
+stock-batch-app은 com.tf.stock.batch 아래 manager(스케줄), service(공통 실행), job.common(공통 잡), job.<업무명>(잡별 진입점), job.<업무명>.service(업무 처리), common.dao.data_source_default(DB 접근), handler.api.v1.au.batch(제어 API)로 분류한다.
+
+신규 예약 잡은 stock-batch-app의 BatchTask 구현과 batch_job의 고유 코드로 연결한다. BatchManager가 스케줄을 관리하고 BatchJobExecutor가 실행 전 활성 확인, 동시 실행 방지 및 이력 시작과 종료를 담당한다. 종목별 영속화와 상세 이력은 함께 커밋한다. 모듈 실행과 설정은 루트 README를 따른다.
 
 ## 컨트롤러와 API 계약
 

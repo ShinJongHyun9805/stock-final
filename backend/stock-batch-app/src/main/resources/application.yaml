@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: stock-batch
+  config:
+    import: optional:file:./.env[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://127.0.0.1:5433/stock}
+    username: ${DB_USERNAME:stock}
+    password: ${DB_PASSWORD}
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:sql/watch-daily-price.sql
+  quartz:
+    job-store-type: memory
+    wait-for-jobs-to-complete-on-shutdown: false
+    properties:
+      org.quartz.threadPool.threadCount: 3
+      org.quartz.jobStore.misfireThreshold: 10000
+server:
+  address: 127.0.0.1
+  port: ${BATCH_PORT:8091}
+stock:
+  batch:
+    control-token: ${BATCH_CONTROL_TOKEN:}
+  http:
+    connect-timeout: ${STOCK_HTTP_CONNECT_TIMEOUT:3s}
+    read-timeout: ${STOCK_HTTP_READ_TIMEOUT:5s}
+  toss-invest:
+    base-url: ${TOSSINVEST_BASE_URL:https://openapi.tossinvest.com}
+    client-id: ${TOSSINVEST_CLIENT_ID:}
+    client-secret: ${TOSSINVEST_CLIENT_SECRET:}

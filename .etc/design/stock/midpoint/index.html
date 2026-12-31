@@ -1,0 +1,10 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>장대양봉 중심선 시안</title>
+<style>body{background:#161719;color:#eee;font:14px system-ui;margin:32px}section{color:#c4b5fd}hr{border:0;border-top:2px dashed;margin:50px 0}button,select{padding:8px}</style>
+차트 지표 <button aria-pressed="true">장대양봉 중심선 ✓</button>
+<select><option>재시험 대기</option><option>종가 방어</option><option>종가 이탈</option></select>
+<section><p>12/21 장대양봉 중심 105원 · <span>재시험 대기</span></p><hr></section>
+<script>
+const [button,select,section,span,line]=['button','select','section','span','hr'].map(x=>document.querySelector(x))
+button.onclick=()=>{section.hidden=!section.hidden;button.ariaPressed=String(!section.hidden);button.textContent='장대양봉 중심선'+(section.hidden?'':' ✓')}
+select.onchange=()=>{span.textContent=select.value;line.hidden=select.selectedIndex===2;line.style.borderTopStyle=select.selectedIndex?'solid':'dashed'}
+</script></html>

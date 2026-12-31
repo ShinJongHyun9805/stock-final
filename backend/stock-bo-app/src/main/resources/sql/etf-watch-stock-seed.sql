@@ -1,0 +1,168 @@
+-- 2026-12-30 로컬 etf_stock 미국 상장 후보 중 비중순, 동률은 display_order 순.
+-- 알파벳은 GOOGL 한 종목만 사용. IBIT는 편입 종목이 아닌 테마 관련주.
+BEGIN;
+CREATE TEMP TABLE watch_seed (
+    ticker varchar(20), display_order smallint, stock_symbol varchar(20),
+    selection_source varchar(16), weight numeric(9,6), as_of_date date,
+    PRIMARY KEY (ticker, display_order)
+) ON COMMIT DROP;
+
+INSERT INTO watch_seed VALUES
+    ('AIQ', 1, 'PLTR', 'ETF_STOCK', 4.55, '2026-12-10'),
+    ('AIQ', 2, 'SPCX', 'ETF_STOCK', 3.66, '2026-12-10'),
+    ('AIQ', 3, 'MSFT', 'ETF_STOCK', 3.59, '2026-12-10'),
+    ('AIQ', 4, 'ANT', 'ETF_STOCK', 3.47, '2026-12-10'),
+    ('AIQ', 5, 'TSLA', 'ETF_STOCK', 3.38, '2026-12-10'),
+    ('ARKK', 1, 'TSLA', 'ETF_STOCK', 11.49, '2026-12-14'),
+    ('ARKK', 2, 'SPCX', 'ETF_STOCK', 10.11, '2026-12-14'),
+    ('ARKK', 3, 'TEM', 'ETF_STOCK', 4.92, '2026-12-14'),
+    ('ARKK', 4, 'ANT', 'ETF_STOCK', 3.74, '2026-12-14'),
+    ('ARKK', 5, 'CRCL', 'ETF_STOCK', 3.51, '2026-12-14'),
+    ('BOTZ', 1, 'ISRG', 'ETF_STOCK', 9.92, '2026-12-10'),
+    ('BOTZ', 2, 'NVDA', 'ETF_STOCK', 5.22, '2026-12-10'),
+    ('BOTZ', 3, 'CGNX', 'ETF_STOCK', 2.34, '2026-12-10'),
+    ('BOTZ', 4, 'TSLA', 'ETF_STOCK', 2.28, '2026-12-10'),
+    ('BOTZ', 5, 'DE', 'ETF_STOCK', 2.12, '2026-12-10'),
+    ('CIBR', 1, 'PANW', 'ETF_STOCK', 8.67, '2026-12-13'),
+    ('CIBR', 2, 'CSCO', 'ETF_STOCK', 8.02, '2026-12-13'),
+    ('CIBR', 3, 'FTNT', 'ETF_STOCK', 7.63, '2026-12-13'),
+    ('CIBR', 4, 'CRWD', 'ETF_STOCK', 7.55, '2026-12-13'),
+    ('CIBR', 5, 'AVGO', 'ETF_STOCK', 7.14, '2026-12-13'),
+    ('IWP', 1, 'SPG', 'ETF_STOCK', 2.49, '2026-12-11'),
+    ('IWP', 2, 'COR', 'ETF_STOCK', 2.27, '2026-12-11'),
+    ('IWP', 3, 'TRGP', 'ETF_STOCK', 2.11, '2026-12-11'),
+    ('IWP', 4, 'GWW', 'ETF_STOCK', 1.82, '2026-12-11'),
+    ('IWP', 5, 'LITE', 'ETF_STOCK', 1.77, '2026-12-11'),
+    ('JEPQ', 1, 'AAPL', 'ETF_STOCK', 7.37, '2026-12-11'),
+    ('JEPQ', 2, 'MSFT', 'ETF_STOCK', 5.07, '2026-12-11'),
+    ('JEPQ', 3, 'NVDA', 'ETF_STOCK', 4.67, '2026-12-11'),
+    ('JEPQ', 4, 'AMZN', 'ETF_STOCK', 4.29, '2026-12-11'),
+    ('JEPQ', 5, 'MU', 'ETF_STOCK', 3.97, '2026-12-11'),
+    ('SCHD', 1, 'PG', 'ETF_STOCK', 4.73, '2026-12-12'),
+    ('SCHD', 2, 'HD', 'ETF_STOCK', 4.38, '2026-12-12'),
+    ('SCHD', 3, 'TXN', 'ETF_STOCK', 4.37, '2026-12-12'),
+    ('SCHD', 4, 'KO', 'ETF_STOCK', 4.3, '2026-12-12'),
+    ('SCHD', 5, 'AMGN', 'ETF_STOCK', 4.3, '2026-12-12'),
+    ('SKYY', 1, 'IBM', 'ETF_STOCK', 4.59, '2026-12-13'),
+    ('SKYY', 2, 'P', 'ETF_STOCK', 4.41, '2026-12-13'),
+    ('SKYY', 3, 'NTSK', 'ETF_STOCK', 4.27, '2026-12-13'),
+    ('SKYY', 4, 'AMZN', 'ETF_STOCK', 3.79, '2026-12-13'),
+    ('SKYY', 5, 'ANET', 'ETF_STOCK', 3.78, '2026-12-13'),
+    ('SOXX', 1, 'AVGO', 'ETF_STOCK', 9.55, '2026-12-11'),
+    ('SOXX', 2, 'AMD', 'ETF_STOCK', 9, '2026-12-11'),
+    ('SOXX', 3, 'MU', 'ETF_STOCK', 7.96, '2026-12-11'),
+    ('SOXX', 4, 'INTC', 'ETF_STOCK', 6.16, '2026-12-11'),
+    ('SOXX', 5, 'NVDA', 'ETF_STOCK', 5.82, '2026-12-11'),
+    ('URA', 1, 'CCJ', 'ETF_STOCK', 21.98, '2026-12-10'),
+    ('URA', 2, 'NXE', 'ETF_STOCK', 6.56, '2026-12-10'),
+    ('URA', 3, 'OKLO', 'ETF_STOCK', 3.94, '2026-12-10'),
+    ('URA', 4, 'UEC', 'ETF_STOCK', 3.45, '2026-12-10'),
+    ('URA', 5, 'DNN', 'ETF_STOCK', 2.47, '2026-12-10'),
+    ('VIG', 1, 'AAPL', 'ETF_STOCK', 4.76, '2026-10-31'),
+    ('VIG', 2, 'LLY', 'ETF_STOCK', 4.72, '2026-10-31'),
+    ('VIG', 3, 'MSFT', 'ETF_STOCK', 4.69, '2026-10-31'),
+    ('VIG', 4, 'AVGO', 'ETF_STOCK', 3.76, '2026-10-31'),
+    ('VIG', 5, 'JPM', 'ETF_STOCK', 3.73, '2026-10-31'),
+    ('VNQ', 1, 'WELL', 'ETF_STOCK', 8.92, '2026-10-31'),
+    ('VNQ', 2, 'PLD', 'ETF_STOCK', 6.49, '2026-10-31'),
+    ('VNQ', 3, 'EQIX', 'ETF_STOCK', 5.44, '2026-10-31'),
+    ('VNQ', 4, 'AMT', 'ETF_STOCK', 4.76, '2026-10-31'),
+    ('VNQ', 5, 'SPG', 'ETF_STOCK', 3.84, '2026-10-31'),
+    ('VOE', 1, 'MPC', 'ETF_STOCK', 1.99, '2026-10-31'),
+    ('VOE', 2, 'VLO', 'ETF_STOCK', 1.84, '2026-10-31'),
+    ('VOE', 3, 'PSX', 'ETF_STOCK', 1.8, '2026-10-31'),
+    ('VOE', 4, 'SLB', 'ETF_STOCK', 1.27, '2026-10-31'),
+    ('VOE', 5, 'GM', 'ETF_STOCK', 1.22, '2026-10-31'),
+    ('VTV', 1, 'MU', 'ETF_STOCK', 3.6, '2026-10-31'),
+    ('VTV', 2, 'JPM', 'ETF_STOCK', 3.22, '2026-10-31'),
+    ('VTV', 3, 'BRK.B', 'ETF_STOCK', 3.01, '2026-10-31'),
+    ('VTV', 4, 'XOM', 'ETF_STOCK', 2.79, '2026-10-31'),
+    ('VTV', 5, 'JNJ', 'ETF_STOCK', 2.37, '2026-10-31'),
+    ('VUG', 1, 'AAPL', 'ETF_STOCK', 13.69, '2026-10-31'),
+    ('VUG', 2, 'NVDA', 'ETF_STOCK', 12.78, '2026-10-31'),
+    ('VUG', 3, 'MSFT', 'ETF_STOCK', 10.49, '2026-10-31'),
+    ('VUG', 4, 'GOOGL', 'ETF_STOCK', 4.44, '2026-10-31'),
+    ('VUG', 5, 'AMZN', 'ETF_STOCK', 4.35, '2026-10-31'),
+    ('XLB', 1, 'LIN', 'ETF_STOCK', 13.41, '2026-12-11'),
+    ('XLB', 2, 'NEM', 'ETF_STOCK', 6.57, '2026-12-11'),
+    ('XLB', 3, 'VMC', 'ETF_STOCK', 5.6, '2026-12-11'),
+    ('XLB', 4, 'ECL', 'ETF_STOCK', 5.4, '2026-12-11'),
+    ('XLB', 5, 'MLM', 'ETF_STOCK', 5.37, '2026-12-11'),
+    ('XLC', 1, 'META', 'ETF_STOCK', 21.9, '2026-12-11'),
+    ('XLC', 2, 'GOOGL', 'ETF_STOCK', 9.48, '2026-12-11'),
+    ('XLC', 3, 'APP', 'ETF_STOCK', 6.83, '2026-12-11'),
+    ('XLC', 4, 'DIS', 'ETF_STOCK', 5.87, '2026-12-11'),
+    ('XLC', 5, 'TTWO', 'ETF_STOCK', 5.1, '2026-12-11'),
+    ('XLE', 1, 'XOM', 'ETF_STOCK', 23.5, '2026-12-11'),
+    ('XLE', 2, 'CVX', 'ETF_STOCK', 18.3, '2026-12-11'),
+    ('XLE', 3, 'COP', 'ETF_STOCK', 7.2, '2026-12-11'),
+    ('XLE', 4, 'WMB', 'ETF_STOCK', 4.52, '2026-12-11'),
+    ('XLE', 5, 'PSX', 'ETF_STOCK', 4.49, '2026-12-11'),
+    ('XLF', 1, 'BRK.B', 'ETF_STOCK', 13.63, '2026-12-11'),
+    ('XLF', 2, 'JPM', 'ETF_STOCK', 10.51, '2026-12-11'),
+    ('XLF', 3, 'V', 'ETF_STOCK', 9.55, '2026-12-11'),
+    ('XLF', 4, 'MA', 'ETF_STOCK', 6.98, '2026-12-11'),
+    ('XLF', 5, 'BAC', 'ETF_STOCK', 3.85, '2026-12-11'),
+    ('XLI', 1, 'GE', 'ETF_STOCK', 6.91, '2026-12-11'),
+    ('XLI', 2, 'RTX', 'ETF_STOCK', 5.34, '2026-12-11'),
+    ('XLI', 3, 'CAT', 'ETF_STOCK', 4.69, '2026-12-11'),
+    ('XLI', 4, 'GEV', 'ETF_STOCK', 3.51, '2026-12-11'),
+    ('XLI', 5, 'UNP', 'ETF_STOCK', 3.28, '2026-12-11'),
+    ('XLK', 1, 'AAPL', 'ETF_STOCK', 17.27, '2026-12-11'),
+    ('XLK', 2, 'MSFT', 'ETF_STOCK', 11.42, '2026-12-11'),
+    ('XLK', 3, 'NVDA', 'ETF_STOCK', 10.78, '2026-12-11'),
+    ('XLK', 4, 'AVGO', 'ETF_STOCK', 5.83, '2026-12-11'),
+    ('XLK', 5, 'AMD', 'ETF_STOCK', 4.34, '2026-12-11'),
+    ('XLP', 1, 'WMT', 'ETF_STOCK', 11.28, '2026-12-11'),
+    ('XLP', 2, 'COST', 'ETF_STOCK', 9.48, '2026-12-11'),
+    ('XLP', 3, 'PG', 'ETF_STOCK', 8.2, '2026-12-11'),
+    ('XLP', 4, 'KO', 'ETF_STOCK', 7.44, '2026-12-11'),
+    ('XLP', 5, 'PM', 'ETF_STOCK', 5.7, '2026-12-11'),
+    ('XLRE', 1, 'WELL', 'ETF_STOCK', 12.05, '2026-12-11'),
+    ('XLRE', 2, 'PLD', 'ETF_STOCK', 7.92, '2026-12-11'),
+    ('XLRE', 3, 'EQIX', 'ETF_STOCK', 6.47, '2026-12-11'),
+    ('XLRE', 4, 'AMT', 'ETF_STOCK', 5.86, '2026-12-11'),
+    ('XLRE', 5, 'PSA', 'ETF_STOCK', 5.02, '2026-12-11'),
+    ('XLU', 1, 'NEE', 'ETF_STOCK', 12.83, '2026-12-11'),
+    ('XLU', 2, 'SO', 'ETF_STOCK', 8.17, '2026-12-11'),
+    ('XLU', 3, 'DUK', 'ETF_STOCK', 7.6, '2026-12-11'),
+    ('XLU', 4, 'CEG', 'ETF_STOCK', 5.72, '2026-12-11'),
+    ('XLU', 5, 'AEP', 'ETF_STOCK', 5.07, '2026-12-11'),
+    ('XLV', 1, 'LLY', 'ETF_STOCK', 16.92, '2026-12-11'),
+    ('XLV', 2, 'JNJ', 'ETF_STOCK', 9.58, '2026-12-11'),
+    ('XLV', 3, 'ABBV', 'ETF_STOCK', 7.9, '2026-12-11'),
+    ('XLV', 4, 'MRK', 'ETF_STOCK', 5.28, '2026-12-11'),
+    ('XLV', 5, 'UNH', 'ETF_STOCK', 4.72, '2026-12-11'),
+    ('XLY', 1, 'AMZN', 'ETF_STOCK', 22.34, '2026-12-11'),
+    ('XLY', 2, 'TSLA', 'ETF_STOCK', 16.39, '2026-12-11'),
+    ('XLY', 3, 'HD', 'ETF_STOCK', 5.75, '2026-12-11'),
+    ('XLY', 4, 'MCD', 'ETF_STOCK', 4.89, '2026-12-11'),
+    ('XLY', 5, 'TJX', 'ETF_STOCK', 3.92, '2026-12-11'),
+    ('IBIT', 1, 'COIN', 'THEME_PROXY', NULL, NULL),
+    ('IBIT', 2, 'MSTR', 'THEME_PROXY', NULL, NULL),
+    ('IBIT', 3, 'MARA', 'THEME_PROXY', NULL, NULL),
+    ('IBIT', 4, 'RIOT', 'THEME_PROXY', NULL, NULL),
+    ('IBIT', 5, 'CLSK', 'THEME_PROXY', NULL, NULL);
+
+INSERT INTO public.etf_watch_stock
+    (etf_id, effective_date, display_order, stock_symbol, selection_source, weight, as_of_date)
+SELECT e.etf_id, DATE '2026-12-30', s.display_order, s.stock_symbol, s.selection_source, s.weight, s.as_of_date
+FROM watch_seed s JOIN public.etf e USING (ticker)
+ON CONFLICT DO NOTHING;
+
+-- 재실행 시 동일한 행만 허용한다. 누락이나 기존 자료 충돌은 전체 롤백한다.
+DO $$
+BEGIN
+    IF (SELECT count(DISTINCT ticker) FROM watch_seed) <> 27 OR
+       (SELECT count(*) FROM watch_seed) <> 135 OR EXISTS (
+        SELECT 1 FROM watch_seed s
+        LEFT JOIN public.etf e USING (ticker)
+        LEFT JOIN public.etf_watch_stock w ON w.etf_id = e.etf_id
+            AND w.effective_date = DATE '2026-12-30' AND w.display_order = s.display_order
+        WHERE (w.stock_symbol, w.selection_source, w.weight, w.as_of_date)
+            IS DISTINCT FROM (s.stock_symbol, s.selection_source, s.weight, s.as_of_date)
+    ) THEN
+        RAISE EXCEPTION '대표주 마스터 누락 또는 2026-12-30 명단 충돌';
+    END IF;
+END $$;
+COMMIT;

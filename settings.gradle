@@ -1,3 +1,4 @@
 rootProject.name = 'stock'
-include 'backend'
+
 include 'frontend'
+include 'backend:stock-bo-app', 'backend:stock-batch-app', 'backend:stock-core'
